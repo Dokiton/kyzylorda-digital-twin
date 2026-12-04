@@ -1,4 +1,4 @@
-import type { ExpressionSpecification, GeoJSONSource, Map as MlMap } from 'maplibre-gl'
+import { addProtocol, type ExpressionSpecification, type GeoJSONSource, type Map as MlMap } from 'maplibre-gl'
 import { DATA_URL, FALLBACK_HEIGHT_M, tone, type Daylight, type Theme } from '../config'
 import type { Building, BuildingSource, CityFC, ColorMode, DistrictFeature } from '../types'
 import type { LayerGroups } from './MapView'
@@ -20,6 +20,16 @@ export const LAYER = {
   ground: 'deck-ground-anchor',
 }
 export const CLICKABLE = [LAYER.twin, LAYER.district, LAYER.tiles, LAYER.chp, LAYER.zonesFill]
+
+// Tiles exist only where there are buildings. A missing one comes back as a 404 from a static host,
+// or as index.html from the dev server's SPA fallback, which MapLibre would try to parse as a tile:
+// both are answered here with an empty tile.
+const TILE_PROTOCOL = 'twin-tiles'
+addProtocol(TILE_PROTOCOL, async (params, abort) => {
+  const res = await fetch(params.url.replace(`${TILE_PROTOCOL}://`, `${location.origin}/`), { signal: abort.signal })
+  const isTile = res.ok && !(res.headers.get('content-type') ?? '').includes('text/html')
+  return { data: isTile ? await res.arrayBuffer() : new ArrayBuffer(0) }
+})
 
 const ZONE_COLOR: Record<'light' | 'dark', ExpressionSpecification> = {
   light: ['match', ['get', 'id'], 'left-bank', '#f2a600', '#257de0'],
@@ -94,7 +104,7 @@ export function addTwinLayers(
   // Footprints stream as vector tiles (only those in view); metrics come in through feature-state.
   map.addSource(SRC.buildings, {
     type: 'vector',
-    tiles: [new URL(DATA_URL.tiles, location.origin).href.replace(/%7B/g, '{').replace(/%7D/g, '}')],
+    tiles: [`${TILE_PROTOCOL}://${DATA_URL.tiles.replace(/^\//, '')}`],
     minzoom: 10,
     maxzoom: 15,
     promoteId: { [SOURCE_LAYER]: 'id' },
