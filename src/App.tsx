@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { tone, type Daylight, type Theme } from './config'
+import { imageryDate } from './map/style'
 import { InfraPanel, type InfraTab } from './components/InfraPanel'
 import { Inspector } from './components/Inspector'
 import { KpiBar } from './components/KpiBar'
@@ -64,6 +65,7 @@ export default function App() {
   const [scenario, setScenario] = useState<Scenario>(BASELINE)
   const [focus, setFocus] = useState<Focus | undefined>()
   const [view, setView] = useState<View | null>(null)
+  const [imagery, setImagery] = useState<string>()
   const [camera, setCamera] = useState<CameraCommand | undefined>()
   const [areaMode, setAreaMode] = useState(false)
   const [blocks, setBlocks] = useState<Block[]>([])
@@ -136,6 +138,17 @@ export default function App() {
   useEffect(() => {
     if (selection) sideRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
   }, [selection])
+
+  // Satellite view: show when the image under the camera was taken (Esri imagery is not live).
+  useEffect(() => {
+    if (theme !== 'satellite' || !view) return setImagery(undefined)
+    let live = true
+    const [w, s, e, n] = view.bounds
+    imageryDate([(w + e) / 2, (s + n) / 2]).then((d) => live && setImagery(d), () => live && setImagery(undefined))
+    return () => {
+      live = false
+    }
+  }, [theme, view])
 
   // The emergency module loads its street network the first time it is opened.
   useEffect(() => {
@@ -308,7 +321,7 @@ export default function App() {
             <span className={online ? 'text-[#0aac23]' : 'text-[#fbb315]'} aria-hidden>
               {online ? '●' : '▲'}
             </span>
-            {online ? (theme === 'satellite' ? 'Esri + OpenFreeMap онлайн' : 'OpenFreeMap онлайн') : 'Офлайн: локальные данные'}
+            {online ? (theme === 'satellite' ? `Esri + OpenFreeMap онлайн${imagery ? ` · снимок от ${imagery}` : ''}` : 'OpenFreeMap онлайн') : 'Офлайн: локальные данные'}
           </div>
           <div className="mt-2 flex gap-1" role="radiogroup" aria-label="Тема карты">
             {THEMES.map(([t, label]) => (

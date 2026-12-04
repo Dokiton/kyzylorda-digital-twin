@@ -174,7 +174,9 @@ function BuildingCard({ b, fromTiles, onClose }: { b: Building; fromTiles: boole
             ? LANDMARK_BY_ID.get(b.id)?.created?.footprintNote
           : b.id < 0
             ? 'Здание сценария «Новый ЖК»: 9 этажей, метрики — модельная оценка.'
-            : `OSM way ${b.id}. Метрики — модельная оценка цифрового двойника.`}
+            : b.src === 'ml'
+              ? 'Этого здания нет в OSM: контур распознан ИИ Microsoft по спутниковым снимкам (Global ML Building Footprints, ODbL). Тип и этажность неизвестны — оценка по площади.'
+              : `OSM way ${b.id}. Метрики — модельная оценка цифрового двойника.`}
       </p>
     </>
   )

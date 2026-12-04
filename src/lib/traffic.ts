@@ -143,7 +143,11 @@ function buildZones(g: Graph, buildings: Building[]): Zone[] {
   }
   const left = [...byNode.values()].filter((z) => z.left)
   const leftTotal = left.reduce((s, z) => s + z.attraction, 0)
-  for (const z of left) z.attraction += (LEFT_BANK_CALIBRATION * z.attraction) / leftTotal
+  // Jobs in left-bank buildings that OSM misses but ML footprints add are part of what the calibration stands in for.
+  let mlLeftJobs = 0
+  for (const b of buildings) if (b.src === 'ml' && b.z === 'L') mlLeftJobs += b.floorArea * (JOBS_PER_M2[b.cls] ?? 0)
+  const calibration = Math.max(0, LEFT_BANK_CALIBRATION - mlLeftJobs)
+  for (const z of left) z.attraction += (calibration * z.attraction) / leftTotal
 
   // Regional traffic enters where trunk and primary roads leave the modelled area.
   const xs = g.nodes.map((n) => n[0]), ys = g.nodes.map((n) => n[1])

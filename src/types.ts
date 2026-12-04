@@ -22,6 +22,7 @@ export interface RawBuilding {
   rp?: number // photos that showed the building
   fc?: string // facade colour, hex
   rf?: string // roof shape
+  src?: 'ml' // footprint traced by Microsoft's ML on satellite imagery; OSM does not have this building
   sch?: 1 // school detailed after typical designs (src/data/schools.ts)
   lm?: 1 // landmark with a 3D model rebuilt from public photos (src/data/landmarks.ts)
 }

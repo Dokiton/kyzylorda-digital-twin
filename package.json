@@ -9,8 +9,9 @@
     "prebuild": "node -e \"require('fs').copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs','public/maplibre-gl-worker.mjs')\"",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "fetch-osm": "node scripts/fetch-osm.mjs && node scripts/build-tiles.mjs",
-    "build-tiles": "node scripts/build-tiles.mjs"
+    "fetch-osm": "node scripts/fetch-osm.mjs && node scripts/fetch-ml-buildings.mjs && node scripts/build-tiles.mjs",
+    "build-tiles": "node scripts/build-tiles.mjs",
+    "fetch-ml": "node scripts/fetch-ml-buildings.mjs && node scripts/build-tiles.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

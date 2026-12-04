@@ -37,6 +37,12 @@ export const DATA_GAPS: { topic: string; origin: Origin; gap: string; instead: s
     instead: 'Остальные получают высоту по типу здания и помечены как предположительные',
   },
   {
+    topic: 'Пропущенные здания',
+    origin: 'model',
+    gap: 'В OSM нет ~24 тыс. зданий города — в основном частные дома и хозпостройки',
+    instead: 'Добавлены контуры Microsoft Global ML Building Footprints (распознаны ИИ по снимкам), без типа и высоты',
+  },
+  {
     topic: 'Тип зданий',
     origin: 'osm',
     gap: 'У большинства зданий только building=yes',

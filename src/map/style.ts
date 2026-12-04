@@ -89,3 +89,20 @@ export async function resolveStyle(theme: Theme, daylight: Daylight): Promise<{ 
     return { style: offlineStyle(theme), online: false }
   }
 }
+
+const IDENTIFY = 'https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/identify'
+
+/** Capture date of the Esri image under a point (from Esri's imagery metadata), e.g. "25.08.2024". */
+export async function imageryDate([lon, lat]: [number, number]): Promise<string | undefined> {
+  const d = 0.01
+  const params = new URLSearchParams({
+    geometry: `${lon},${lat}`, geometryType: 'esriGeometryPoint', sr: '4326', layers: 'all', tolerance: '1',
+    mapExtent: `${lon - d},${lat - d},${lon + d},${lat + d}`, imageDisplay: '600,600,96', returnGeometry: 'false', f: 'json',
+  })
+  const r = await fetchJson<{ results?: { layerName: string; attributes: Record<string, string> }[] }>(`${IDENTIFY}?${params}`)
+  const a = r.results?.find((x) => x.layerName === 'World Imagery')?.attributes
+  const ymd = a?.['DATE (YYYYMMDD)']
+  if (ymd && /^\d{8}$/.test(ymd)) return `${ymd.slice(6, 8)}.${ymd.slice(4, 6)}.${ymd.slice(0, 4)}`
+  const m = a?.SRC_DATE2 && /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(a.SRC_DATE2)
+  return m ? `${m[2].padStart(2, '0')}.${m[1].padStart(2, '0')}.${m[3]}` : undefined
+}
