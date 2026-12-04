@@ -3,6 +3,13 @@ import type { Project, ProjectSummary } from './types'
 
 const BASE = '/api/planner'
 
+/** ai: a model reads requests and writes the review; research: Claude web search for prices and companies. */
+export interface PlannerStatus {
+  ai: boolean
+  model: string
+  research: boolean
+}
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, { ...init, headers: { 'content-type': 'application/json', ...init?.headers } })
   const type = res.headers.get('content-type') ?? ''
@@ -14,7 +21,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const plannerApi = {
-  status: () => call<{ ai: boolean; model: string }>('/status'),
+  status: () => call<PlannerStatus>('/status'),
   list: () => call<ProjectSummary[]>('/projects'),
   get: (id: string) => call<Project>(`/projects/${id}`),
   create: (prompt: string) => call<Project>('/projects', { method: 'POST', body: JSON.stringify({ prompt }) }),

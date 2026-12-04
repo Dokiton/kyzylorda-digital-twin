@@ -57,6 +57,21 @@ export function ComparePanel({ project, variant, onVariant }: { project: Project
   const min = Math.min(...vs.map((id) => project.variants![id]!.estimate.total))
   return (
     <div>
+      {project.review && (
+        <section className="mb-3 rounded-md border border-[var(--ring)] p-2">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--ink-2)]">✦ AI-заключение</h3>
+            <span className="text-[10px] text-[var(--ink-2)]">{project.review.model}</span>
+          </div>
+          <p className="whitespace-pre-wrap text-xs text-[var(--ink-1)]">{project.review.text}</p>
+          <p className="mt-1 text-[10px]" style={{ color: project.review.untraced.length ? 'var(--bad-ink)' : 'var(--ink-2)' }}>
+            {project.review.untraced.length
+              ? `▲ Числа не найдены в расчёте: ${project.review.untraced.map((n) => fmt(n, n % 1 ? 1 : 0)).join(', ')} — не опирайтесь на них.`
+              : 'Текст написан моделью по результатам расчёта; все числа в нём сверены с расчётом.'}
+          </p>
+          {project.review.stale && <p className="mt-0.5 text-[10px] text-[var(--ink-2)]">Заключение написано до изменения ставок сметы: суммы в нём могут не совпадать с текущими.</p>}
+        </section>
+      )}
       <H>Сравнение вариантов</H>
       <div className="overflow-x-auto">
         <table className="w-full text-xs">

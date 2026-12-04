@@ -8,7 +8,8 @@ import type { Connect, Plugin } from 'vite'
 import { loadEnv } from 'vite'
 import { buildVariant, footprintM, needsOf } from '../../src/planner/plan'
 import { VARIANT_IDS, type Project, type ProjectSummary, type Stage, type StageId } from '../../src/planner/types'
-import { MODEL, aiClient, briefFromClaude, briefFromRules, research } from './ai'
+import { MODEL, aiClient, briefFromClaude, briefFromQwen, briefFromRules, research, reviewWithQwen } from './ai'
+import { alemConfig, type AlemConfig } from '../alem'
 import { pickSite, siteContext } from './geo'
 
 const STAGES: [StageId, string][] = [
@@ -20,11 +21,13 @@ const STAGES: [StageId, string][] = [
   ['networks', 'Инженерные сети и транспорт'],
   ['research', 'Поиск цен, компаний и поставщиков'],
   ['estimate', 'Смета в тенге'],
+  ['review', 'AI-заключение по вариантам'],
 ]
 
 export function plannerApi(): Plugin {
   let root = process.cwd()
   let key = ''
+  let alem: AlemConfig = { key: '', baseUrl: '', model: '' }
   const dir = () => path.join(root, 'data/planner/projects')
   const file = (id: string) => path.join(dir(), `${id}.json`)
   const valid = (id: string) => /^[a-f0-9-]{36}$/.test(id)
@@ -116,19 +119,31 @@ export function plannerApi(): Plugin {
     }
     const ai = aiClient(key)
 
+    const qwen = alem.key ? alem : undefined
     await stage('brief', async () => {
+      const failed: string[] = []
+      if (qwen) {
+        try {
+          p.brief = await briefFromQwen(qwen, p.prompt)
+          return `Qwen ${qwen.model} (Alem Plus): ${p.brief.summary}`
+        } catch (e) {
+          failed.push(`Qwen: ${(e as Error).message}`)
+        }
+      }
       if (ai) {
         try {
           p.brief = await briefFromClaude(ai, p.prompt)
           return `Claude ${MODEL}: ${p.brief.summary}`
         } catch (e) {
-          p.brief = briefFromRules(p.prompt)
-          p.brief.notes.push(`Claude недоступен (${(e as Error).message}) — запрос разобран правилами.`)
-          return 'Разбор правилами (Claude недоступен)'
+          failed.push(`Claude: ${(e as Error).message}`)
         }
       }
       p.brief = briefFromRules(p.prompt)
-      return 'Разбор правилами: ANTHROPIC_API_KEY не задан на сервере'
+      if (failed.length) {
+        p.brief.notes.push(`Модель недоступна (${failed.join('; ')}) — запрос разобран правилами.`)
+        return 'Разбор правилами (модель недоступна)'
+      }
+      return 'Разбор правилами: ключ модели (ALEM_API_KEY или ANTHROPIC_API_KEY) не задан на сервере'
     })
     const brief = p.brief!
     p.title = brief.summary
@@ -160,7 +175,13 @@ export function plannerApi(): Plugin {
     })
     await stage('research', async () => {
       if (!ai) {
-        p.research = { status: 'unavailable', message: 'Поиск цен и компаний выполняет Claude с веб-поиском: задайте ANTHROPIC_API_KEY в .env.local на сервере.', rates: [], companies: [], searched: 0, dropped: 0 }
+        p.research = {
+          status: 'unavailable',
+          message: qwen
+            ? `У ${qwen.model} в Alem Plus нет веб-поиска, а без проверяемых ссылок компании и цены не подставляются. Поиск выполняет Claude с веб-поиском: задайте ANTHROPIC_API_KEY в .env.local на сервере.`
+            : 'Поиск цен и компаний выполняет Claude с веб-поиском: задайте ANTHROPIC_API_KEY в .env.local на сервере.',
+          rates: [], companies: [], searched: 0, dropped: 0,
+        }
         p.stages.find((x) => x.id === 'research')!.status = 'skipped'
         return 'Пропущено: нет ключа Claude API'
       }
@@ -175,6 +196,20 @@ export function plannerApi(): Plugin {
     await stage('estimate', async () => {
       build()
       return VARIANT_IDS.filter((v) => p.variants![v]).map((v) => `${p.variants![v]!.title}: ${(p.variants![v]!.estimate.total / 1e9).toFixed(1)} млрд ₸`).join(' · ')
+    })
+    await stage('review', async () => {
+      if (!qwen) {
+        p.stages.find((x) => x.id === 'review')!.status = 'skipped'
+        return 'Пропущено: ALEM_API_KEY не задан'
+      }
+      try {
+        p.review = await reviewWithQwen(qwen, p)
+        return p.review.untraced.length ? `Готово; чисел без подтверждения в расчёте: ${p.review.untraced.length}` : 'Готово; все числа сверены с расчётом'
+      } catch (e) {
+        // The plan itself is complete: a failed review does not fail the project.
+        p.stages.find((x) => x.id === 'review')!.status = 'skipped'
+        return `Не удалось: ${(e as Error).message}`
+      }
     })
     p.status = 'done'
     await save(p)
@@ -196,7 +231,7 @@ export function plannerApi(): Plugin {
     const url = (req.url ?? '/').split('?')[0]
     const m = /^\/projects\/([^/]+)$/.exec(url)
     try {
-      if (req.method === 'GET' && url === '/status') return send(res, 200, { ai: Boolean(key), model: MODEL })
+      if (req.method === 'GET' && url === '/status') return send(res, 200, { ai: Boolean(key || alem.key), model: alem.key ? `${alem.model} · Alem Plus` : MODEL, research: Boolean(key) })
       if (req.method === 'GET' && url === '/projects') return send(res, 200, await list())
       if (req.method === 'POST' && url === '/projects') {
         const prompt = String((await body(req)).prompt ?? '').trim()
@@ -227,6 +262,7 @@ export function plannerApi(): Plugin {
           const raw = (await body(req)).rateOverrides as Record<string, unknown> | undefined
           p.rateOverrides = Object.fromEntries(Object.entries(raw ?? {}).filter(([k, v]) => /^[a-z0-9_]+$/.test(k) && typeof v === 'number' && v > 0 && v < 1e12)) as Record<string, number>
           p.variants = Object.fromEntries(p.brief.variants.map((v) => [v, buildVariant(v, p.brief!, p.site!, p.research?.rates, p.rateOverrides)]))
+          if (p.review) p.review.stale = true
           await save(p)
           return send(res, 200, p)
         }
@@ -254,6 +290,7 @@ export function plannerApi(): Plugin {
     configResolved(config) {
       root = config.root
       key = loadEnv(config.mode, config.root, '').ANTHROPIC_API_KEY ?? ''
+      alem = alemConfig(config.mode, config.root)
     },
     configureServer(server) {
       recover()

@@ -2,6 +2,7 @@ import { defineConfig, loadEnv, type Connect, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { plannerApi } from './server/planner'
+import { alemProxy } from './server/alem'
 
 /**
  * Server-side proxy to the Claude API. The browser talks to /api/anthropic with the Anthropic SDK;
@@ -61,7 +62,7 @@ function anthropicProxy(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), anthropicProxy(), plannerApi()],
+  plugins: [react(), tailwindcss(), anthropicProxy(), alemProxy(), plannerApi()],
   build: { chunkSizeWarningLimit: 3000 },
   // Saved AI City Planner projects are written while the server runs; they are data, not source.
   server: { watch: { ignored: ['**/data/planner/**'] } },

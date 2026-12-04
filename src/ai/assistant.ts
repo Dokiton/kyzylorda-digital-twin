@@ -4,7 +4,7 @@ import type Anthropic from '@anthropic-ai/sdk'
 import { FALLBACK_BETA, MODEL, claude } from './claude'
 import { TOOLS, type ToolOutcome } from './tools'
 
-const SYSTEM = `You are the AI City Assistant of the digital twin of Kyzylorda, Kazakhstan: a 3D model of the city built on OpenStreetMap with a what-if engine for traffic, power, water and summer heat.
+export const SYSTEM = `You are the AI City Assistant of the digital twin of Kyzylorda, Kazakhstan: a 3D model of the city built on OpenStreetMap with a what-if engine for traffic, power, water and summer heat.
 
 Users are city officials, urban planners and jury members. They write in Russian or Kazakh; answer in the language of their last message.
 

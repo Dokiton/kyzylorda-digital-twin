@@ -5,7 +5,8 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { DISTRICT_SITE } from '../../src/sim/district'
 import { RATES } from '../../src/planner/norms'
-import type { Brief, Company, LngLat, Research, ResearchedRate, SiteContext, VariantId } from '../../src/planner/types'
+import type { Brief, Company, LngLat, Project, Research, ResearchedRate, Review, SiteContext, VariantId } from '../../src/planner/types'
+import { alemChat, type AlemConfig } from '../alem'
 import { VARIANT_IDS } from '../../src/planner/types'
 
 export const MODEL = 'claude-opus-5-5'
@@ -82,12 +83,38 @@ const BRIEF_SCHEMA = {
   },
 }
 
+const BRIEF_SYSTEM =
+  'You turn a city planning request for Kyzylorda, Kazakhstan into parameters. The Syr Darya splits the city: right bank = historic centre, left bank (Сол жағалау) = new district. Do not invent numbers that are not in the request; put ambiguities into notes. Always include all three variants economy, standard, premium unless the user explicitly asks for fewer.'
+
+interface BriefJson { summary: string; residents: number; place: string; components: string[]; variants: VariantId[]; notes: string[] }
+
+function briefFromJson(j: BriefJson, prompt: string, parsedBy: Brief['parsedBy'], model: string): Brief {
+  if (!Number.isFinite(j.residents) || !Array.isArray(j.components)) throw new Error(`${model} вернул неполный разбор`)
+  const p = PLACES[j.place] ?? PLACES.any
+  const rules = briefFromRules(prompt)
+  const notes = [...(j.notes ?? [])]
+  // The numbers drive everything downstream: if the model and the parser disagree, say so.
+  if (rules.notes.length === 0 && Math.abs(rules.residents - j.residents) > 0.05 * rules.residents)
+    notes.push(`Число жителей: ${model} прочитал ${j.residents}, разбор текста — ${rules.residents}. Использовано значение модели.`)
+  const variants = Array.isArray(j.variants) ? VARIANT_IDS.filter((v) => j.variants.includes(v)) : []
+  return {
+    summary: j.summary || rules.summary,
+    residents: Math.max(50, Math.min(100_000, Math.round(j.residents))),
+    bank: p.bank,
+    near: p.at,
+    nearLabel: p.label,
+    components: j.components,
+    variants: variants.length ? variants : VARIANT_IDS,
+    notes,
+    parsedBy,
+  }
+}
+
 export async function briefFromClaude(ai: Anthropic, prompt: string): Promise<Brief> {
   const res = await ai.beta.messages.create({
     model: MODEL,
     max_tokens: 4000,
-    system:
-      'You turn a city planning request for Kyzylorda, Kazakhstan into parameters. The Syr Darya splits the city: right bank = historic centre, left bank (Сол жағалау) = new district. Do not invent numbers that are not in the request; put ambiguities into notes. Always include all three variants economy, standard, premium unless the user explicitly asks for fewer.',
+    system: BRIEF_SYSTEM,
     messages: [{ role: 'user', content: prompt }],
     output_config: { effort: 'low', format: { type: 'json_schema', schema: BRIEF_SCHEMA } },
     betas: [FALLBACK_BETA],
@@ -95,24 +122,69 @@ export async function briefFromClaude(ai: Anthropic, prompt: string): Promise<Br
   })
   if (res.stop_reason === 'refusal') throw new Error('Запрос отклонён фильтрами безопасности модели')
   const text = res.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')
-  const j = JSON.parse(text) as { summary: string; residents: number; place: string; components: string[]; variants: VariantId[]; notes: string[] }
-  const p = PLACES[j.place] ?? PLACES.any
-  const rules = briefFromRules(prompt)
-  const notes = [...j.notes]
-  // The numbers drive everything downstream: if Claude and the parser disagree, say so.
-  if (rules.notes.length === 0 && Math.abs(rules.residents - j.residents) > 0.05 * rules.residents)
-    notes.push(`Число жителей: Claude прочитал ${j.residents}, разбор текста — ${rules.residents}. Использовано значение Claude.`)
+  return briefFromJson(JSON.parse(text) as BriefJson, prompt, 'claude', 'Claude')
+}
+
+/** Qwen on Alem Plus with a JSON-schema response format (checked to work with qwen3-8). */
+export async function briefFromQwen(cfg: AlemConfig, prompt: string): Promise<Brief> {
+  const res = await alemChat(cfg, {
+    messages: [{ role: 'system', content: `${BRIEF_SYSTEM} Answer with JSON only. summary: one sentence up to 20 words; components: 2–4 words each; summary, components and notes in Russian.` }, { role: 'user', content: prompt }],
+    response_format: { type: 'json_schema', json_schema: { name: 'brief', strict: true, schema: BRIEF_SCHEMA } },
+    // qwen3-8 reasons before answering (3–12k tokens in tests): the limit must leave room for both.
+    max_tokens: 16000,
+  })
+  const choice = res.choices[0]
+  if (choice?.finish_reason === 'length') throw new Error(`${cfg.model} не уложился в лимит токенов`)
+  const text = choice?.message.content ?? ''
+  const json = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)
+  return briefFromJson(JSON.parse(json) as BriefJson, prompt, 'qwen', cfg.model)
+}
+
+// --- AI review of the computed variants -------------------------------------------------------
+
+const REVIEW_SYSTEM = `Ты — главный архитектор-градостроитель. Тебе дают результаты расчёта трёх вариантов застройки нового микрорайона Кызылорды (данные модели, JSON).
+Напиши заключение на русском: 1) какой вариант рекомендуешь и почему; 2) главные риски каждого варианта (транспорт, сети, школа, парковки, бюджет); 3) что проверить или запросить до проекта (технические условия, коммерческие предложения).
+Пиши связным деловым языком для акимата: не перечисляй все показатели подряд, бери 2–4 самых важных числа на вариант и всегда с единицами измерения (млрд ₸, кВт, авт./ч, %, мест).
+Строгие правила: используй ТОЛЬКО числа из JSON, без пересчётов и новых оценок; не называй компании, цены и нормативы, которых нет в JSON; если данных не хватает — так и скажи. Не больше 180 слов, простой текст с короткими пунктами, без таблиц и markdown-заголовков.`
+
+// The key numbers only: a long list makes qwen3-8 reason past its output limit.
+const REVIEW_METRICS = ['buildings', 'resGfa', 'density', 'greenPerResident', 'schoolPlaces', 'parkingNeed', 'parkingProvided', 'power', 'heat', 'carsPeak', 'gateLoad', 'buses']
+
+/** Facts the review may use: the variants' metrics and estimates, flattened. */
+function reviewFacts(p: Project) {
   return {
-    summary: j.summary,
-    residents: Math.max(50, Math.min(100_000, Math.round(j.residents))),
-    bank: p.bank,
-    near: p.at,
-    nearLabel: p.label,
-    components: j.components,
-    variants: j.variants.length ? VARIANT_IDS.filter((v) => j.variants.includes(v)) : VARIANT_IDS,
-    notes,
-    parsedBy: 'claude',
+    request: p.brief?.summary,
+    site: p.site && { bank: p.site.bank, road_m: p.site.nearestRoad?.distanceM, substation_m: p.site.substation?.distanceM, chp_m: p.site.chp?.distanceM, schools_within_2km: p.site.schools.length, bus_stops_within_1500m: p.site.busStops.length, data_gaps: p.site.gaps },
+    variants: Object.fromEntries(Object.entries(p.variants ?? {}).map(([id, v]) => [id, {
+      concept: v!.concept,
+      estimate_total_bln_kzt: Math.round(v!.estimate.total / 1e8) / 10,
+      per_resident_mln_kzt: Math.round(v!.estimate.perResidentKzt / 1e5) / 10,
+      metrics: Object.fromEntries(REVIEW_METRICS.filter((k) => v!.metrics[k]).map((k) => { const m = v!.metrics[k]; return [m.label, `${m.value} ${m.unit}`] })),
+    }])),
+    estimate_note: p.research?.status === 'done' ? 'часть ставок подтверждена источниками' : 'все ставки сметы — допущения без подтверждённых цен, нужны КП',
   }
+}
+
+const numbersIn = (s: string) =>
+  [...s.replace(/(\d)[\s\u00a0](?=\d{3}\b)/g, '$1').matchAll(/\d+(?:[.,]\d+)?/g)].map((m) => Number(m[0].replace(',', '.'))).filter((n) => Number.isFinite(n))
+
+/** Numbers in the review that cannot be traced to the facts (small counts and list markers are ignored). */
+export function untracedNumbers(text: string, facts: unknown): number[] {
+  const known = numbersIn(JSON.stringify(facts))
+  const ok = (n: number) => n <= 10 || known.some((k) => Math.abs(k - n) <= Math.max(0.051, Math.abs(k) * 0.01) || Math.abs(k / 1000 - n) <= 0.051 * Math.max(1, n) || Math.abs(k / 1e6 - n) <= 0.051 * Math.max(1, n))
+  return [...new Set(numbersIn(text).filter((n) => !ok(n)))]
+}
+
+export async function reviewWithQwen(cfg: AlemConfig, p: Project): Promise<Review> {
+  const facts = reviewFacts(p)
+  const res = await alemChat(cfg, {
+    messages: [{ role: 'system', content: REVIEW_SYSTEM }, { role: 'user', content: JSON.stringify(facts) }],
+    max_tokens: 32000,
+  })
+  if (res.choices[0]?.finish_reason === 'length') throw new Error(`${cfg.model} не уложился в лимит токенов`)
+  const text = (res.choices[0]?.message.content ?? '').replace(/^\s+/, '').replace(/\*\*/g, '').trim()
+  if (!text) throw new Error(`${cfg.model} не вернул текст заключения`)
+  return { text, model: `${cfg.model} (Alem Plus)`, untraced: untracedNumbers(text, facts) }
 }
 
 const RESEARCH_SYSTEM = `You are a construction cost researcher for Kazakhstan. Use web search to find:

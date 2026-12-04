@@ -142,6 +142,12 @@ ANTHROPIC_API_KEY=sk-ant-...
 
 Ключ читает только dev/preview-сервер Vite: браузер обращается к `/api/anthropic`, а сервер добавляет ключ и пересылает запрос в Claude API (`vite.config.ts`). В код страницы ключ не попадает. Без ключа ассистент работает в офлайн-режиме, а реконструкция по фото недоступна. AI City Planner вызывает Claude сам на сервере (`/api/planner`, `server/planner`); без ключа он строит варианты и смету, но поиск цен и компаний отключён. Для веб-поиска в организации Claude Console должен быть включён инструмент web search.
 
+**Qwen через Alem Plus (alem.ai).** Если в `.env.local` задан `ALEM_API_KEY` (необязательно `ALEM_BASE_URL`, `ALEM_MODEL`, по умолчанию `https://llm.alem.ai/v1` и `qwen3-8`), то:
+- AI-ассистент двойника работает на Qwen с теми же 12 инструментами (`src/ai/qwen.ts`, OpenAI-совместимый вызов функций через серверный прокси `/api/alem`, `server/alem.ts`); Qwen имеет приоритет над Claude, без обоих ключей — офлайн-режим;
+- AI City Planner разбирает запрос через Qwen (JSON-схема ответа) и пишет «AI-заключение» по трём вариантам. Модель видит только посчитанные показатели; каждое число в её тексте сверяется с расчётом, несовпадения показываются предупреждением.
+- Поиск цен и компаний остаётся за Claude с веб-поиском: у Qwen в Alem Plus веб-поиска нет, а без проверяемых ссылок компании и цены не подставляются.
+- qwen3-8 рассуждает перед ответом (до 10–15 тыс. токенов, 30–90 с на шаг), поэтому лимиты ответа подняты до 16–32 тыс. токенов.
+
 Данные OSM уже лежат в `public/data`. Обновить их из Overpass API:
 
 ```bash
@@ -182,7 +188,7 @@ server/planner/     API планировщика: фоновые задачи, �
 | Infrastructure Engine | `src/lib/traffic.ts`, `energy.ts`, `water.ts` | готов на синтетических данных |
 | Emergency Engine | `src/sim/emergency.ts` | готов, без внутренних планов |
 | Simulation Engine | `src/sim/engine.ts`, `district.ts` | готов |
-| AI City Assistant | `src/ai/tools.ts`, `assistant.ts`, `offline.ts` | первая версия: 12 инструментов |
+| AI City Assistant | `src/ai/tools.ts`, `assistant.ts`, `qwen.ts`, `offline.ts` | 12 инструментов; Claude или Qwen (Alem Plus) |
 | Data & Verification Engine | `src/lib/verification.ts` | готов |
 | AI City Planner | `src/planner`, `server/planner` | первая версия: 3 варианта, инженерия, транспорт, смета |
 

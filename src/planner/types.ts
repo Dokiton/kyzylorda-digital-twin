@@ -32,8 +32,8 @@ export interface Brief {
   components: string[]
   variants: VariantId[]
   notes: string[]
-  /** Who read the request: Claude or the built-in rule parser. */
-  parsedBy: 'claude' | 'rules'
+  /** Who read the request: Claude, Qwen (Alem Plus) or the built-in rule parser. */
+  parsedBy: 'claude' | 'qwen' | 'rules'
 }
 
 export interface NearbyItem {
@@ -156,7 +156,17 @@ export interface Research {
   dropped: number
 }
 
-export type StageId = 'brief' | 'site' | 'context' | 'needs' | 'layout' | 'networks' | 'research' | 'estimate'
+/** Planner's written conclusion on the variants, by an LLM that only sees the computed numbers. */
+export interface Review {
+  text: string
+  model: string
+  /** Numbers in the text that are not found among the computed facts: shown as a warning. */
+  untraced: number[]
+  /** The estimate changed after the review was written (user's own rates). */
+  stale?: boolean
+}
+
+export type StageId = 'brief' | 'site' | 'context' | 'needs' | 'layout' | 'networks' | 'research' | 'estimate' | 'review'
 export interface Stage {
   id: StageId
   label: string
@@ -177,6 +187,7 @@ export interface Project {
   site?: SiteContext
   variants?: Partial<Record<VariantId, Variant>>
   research?: Research
+  review?: Review
   /** Rates the user typed in the estimate panel, KZT per unit, by line key. */
   rateOverrides?: Record<string, number>
 }

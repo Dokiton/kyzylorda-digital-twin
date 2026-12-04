@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type Anthropic from '@anthropic-ai/sdk'
-import { runAssistantTurn } from '../ai/assistant'
+import { runAssistantTurn, type ChatEvent } from '../ai/assistant'
 import { aiAvailable, describeError } from '../ai/claude'
 import { parseOffline, summarize } from '../ai/offline'
+import { qwenStatus, runQwenTurn, type QwenMessage } from '../ai/qwen'
 import { createExecutor, type TwinContext } from '../ai/tools'
 
 type Line = { role: 'user' | 'assistant' | 'tool'; text: string; error?: boolean }
@@ -27,8 +28,11 @@ export function AssistantPanel({ ctx, uiContext }: Props) {
   const [lines, setLines] = useState<Line[]>([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
-  const [online, setOnline] = useState<boolean | null>(null)
+  // Which model answers: Qwen on Alem Plus if the server has its key, else Claude, else the offline parser.
+  const [provider, setProvider] = useState<{ kind: 'qwen' | 'claude' | 'offline'; label: string } | null>(null)
+  const online = provider === null ? null : provider.kind !== 'offline'
   const history = useRef<Anthropic.Beta.BetaMessageParam[]>([])
+  const qwenHistory = useRef<QwenMessage[]>([])
   const abort = useRef<AbortController | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const ctxRef = useRef(ctx)
@@ -40,7 +44,9 @@ export function AssistantPanel({ ctx, uiContext }: Props) {
   }, [])
 
   useEffect(() => {
-    aiAvailable().then(setOnline)
+    Promise.all([qwenStatus(), aiAvailable()]).then(([q, c]) =>
+      setProvider(q.configured ? { kind: 'qwen', label: `${q.model} · Alem Plus` } : c ? { kind: 'claude', label: 'Claude Opus 5.5' } : { kind: 'offline', label: 'офлайн-режим' }),
+    )
   }, [])
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' })
@@ -56,25 +62,22 @@ export function AssistantPanel({ ctx, uiContext }: Props) {
     setBusy(true)
     try {
       if (online) {
-        const mark = history.current.length
+        const qwen = provider?.kind === 'qwen'
+        const hist = qwen ? qwenHistory.current : history.current
+        const mark = hist.length
         abort.current = new AbortController()
+        const onEvent = (e: ChatEvent) => push(e.kind === 'text' ? { role: 'assistant', text: e.text } : { role: 'tool', text: e.note, error: e.error })
         try {
-          await runAssistantTurn(
-            history.current,
-            q,
-            uiContext(),
-            execute,
-            (e) => push(e.kind === 'text' ? { role: 'assistant', text: e.text } : { role: 'tool', text: e.note, error: e.error }),
-            abort.current.signal,
-          )
+          if (qwen) await runQwenTurn(qwenHistory.current, q, uiContext(), execute, onEvent, abort.current.signal)
+          else await runAssistantTurn(history.current, q, uiContext(), execute, onEvent, abort.current.signal)
         } catch (e) {
-          history.current.length = mark // drop the unfinished turn so the conversation stays valid
-          if ((e as Error).name !== 'AbortError' && !String((e as Error).message).includes('aborted')) push({ role: 'assistant', text: describeError(e), error: true })
+          hist.length = mark // drop the unfinished turn so the conversation stays valid
+          if ((e as Error).name !== 'AbortError' && !String((e as Error).message).includes('aborted')) push({ role: 'assistant', text: qwen ? (e as Error).message : describeError(e), error: true })
         }
       } else {
         const calls = parseOffline(q, Boolean(ctx.getSelection()))
         if (!calls.length) {
-          push({ role: 'assistant', text: 'Офлайн-режим понимает только типовые команды (примеры ниже). Для свободных вопросов нужен ключ Claude API.' })
+          push({ role: 'assistant', text: 'Офлайн-режим понимает только типовые команды (примеры ниже). Для свободных вопросов нужен ключ Alem Plus (Qwen) или Claude API.' })
         }
         for (const c of calls) {
           try {
@@ -95,8 +98,8 @@ export function AssistantPanel({ ctx, uiContext }: Props) {
     <div className="flex h-[calc(100vh-20rem)] min-h-72 flex-col">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--ink-2)]">AI City Assistant</h3>
-        <span className="text-[11px] text-[var(--ink-2)]" title={online ? 'Запросы обрабатывает Claude через серверный прокси' : 'ANTHROPIC_API_KEY не задан: работает разбор типовых команд'}>
-          {online === null ? '…' : online ? '● Claude Opus 5.5' : '▲ офлайн-режим'}
+        <span className="text-[11px] text-[var(--ink-2)]" title={online ? 'Запросы обрабатывает модель через серверный прокси; ключ остаётся на сервере' : 'Ни ALEM_API_KEY, ни ANTHROPIC_API_KEY не заданы: работает разбор типовых команд'}>
+          {provider === null ? '…' : `${online ? '●' : '▲'} ${provider.label}`}
         </span>
       </div>
 
@@ -104,7 +107,7 @@ export function AssistantPanel({ ctx, uiContext }: Props) {
         {!lines.length && (
           <p className="text-xs text-[var(--ink-2)]">
             Спросите о городе обычным языком, на русском или казахском. Ассистент сам вызывает функции двойника: строит объекты, перекрывает мосты, подсвечивает здания и считает последствия.
-            {online === false && ' Сейчас ключ Claude API не задан — работают только типовые команды.'}
+            {online === false && ' Сейчас ключ модели не задан — работают только типовые команды.'}
           </p>
         )}
         {lines.map((l, i) =>

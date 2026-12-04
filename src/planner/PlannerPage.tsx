@@ -2,7 +2,7 @@
 // with comparison, estimate in KZT, engineering, transport and sources. Projects are kept on the server.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { tone, type Theme } from '../config'
-import { plannerApi } from './api'
+import { plannerApi, type PlannerStatus } from './api'
 import { VARIANTS } from './norms'
 import { LAYER_LABEL, PlannerMap, type PlanLayer } from './PlannerMap'
 import { ComparePanel, EngineeringPanel, EstimatePanel, FeatureCard, H, SourcesPanel, TransportPanel, kzt } from './panels'
@@ -29,7 +29,7 @@ const projectFromHash = () => /^#\/planner\/([a-f0-9-]{36})/.exec(location.hash)
 
 export default function PlannerPage() {
   const [theme, setTheme] = useState<Theme>('dark')
-  const [status, setStatus] = useState<{ ai: boolean; model: string } | null>(null)
+  const [status, setStatus] = useState<PlannerStatus | null>(null)
   const [serverError, setServerError] = useState<string>()
   const [projects, setProjects] = useState<ProjectSummary[]>([])
   const [project, setProject] = useState<Project | null>(null)
@@ -144,8 +144,8 @@ export default function PlannerPage() {
             <div className="text-[10px] uppercase tracking-wide text-[var(--ink-2)]">Digital Twin Кызылорда</div>
             <h1 className="text-base font-semibold leading-tight text-[var(--ink-1)]">AI City Planner</h1>
           </div>
-          <span className="text-[11px] text-[var(--ink-2)]" title={status?.ai ? 'Запросы и поиск цен выполняет Claude на сервере' : 'ANTHROPIC_API_KEY не задан на сервере: запрос разбирается правилами, поиск компаний недоступен'}>
-            {status === null ? '…' : status.ai ? `● ${status.model}` : '▲ без ключа Claude'}
+          <span className="text-[11px] text-[var(--ink-2)]" title={status?.ai ? 'Запрос и заключение готовит модель на сервере; ключ в браузер не передаётся' : 'Ключ модели не задан на сервере: запрос разбирается правилами'}>
+            {status === null ? '…' : status.ai ? `● ${status.model}` : '▲ без AI-модели'}
           </span>
         </div>
         {project?.variants && (
@@ -217,7 +217,12 @@ export default function PlannerPage() {
         </form>
         {status && !status.ai && (
           <p className="text-[11px] text-[var(--ink-2)]">
-            ▲ Ключ Claude API на сервере не задан (ANTHROPIC_API_KEY в .env.local). Планировка, инженерия и смета считаются, запрос разбирается правилами; поиск реальных цен и компаний будет недоступен.
+            ▲ Ключ модели на сервере не задан (ALEM_API_KEY или ANTHROPIC_API_KEY в .env.local). Планировка, инженерия и смета считаются, запрос разбирается правилами.
+          </p>
+        )}
+        {status?.ai && !status.research && (
+          <p className="text-[11px] text-[var(--ink-2)]">
+            ▲ Поиск реальных цен и компаний недоступен: у {status.model} нет веб-поиска, а без проверяемых ссылок они не подставляются. Нужен ANTHROPIC_API_KEY (Claude с веб-поиском).
           </p>
         )}
         {error && <p className="text-xs text-[var(--bad-ink)]">{error}</p>}
