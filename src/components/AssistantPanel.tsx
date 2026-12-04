@@ -29,7 +29,7 @@ export function AssistantPanel({ ctx, uiContext }: Props) {
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   // Which model answers: Qwen on Alem Plus if the server has its key, else Claude, else the offline parser.
-  const [provider, setProvider] = useState<{ kind: 'qwen' | 'claude' | 'offline'; label: string } | null>(null)
+  const [provider, setProvider] = useState<{ kind: 'qwen' | 'claude' | 'offline' } | null>(null)
   const online = provider === null ? null : provider.kind !== 'offline'
   const history = useRef<Anthropic.Beta.BetaMessageParam[]>([])
   const qwenHistory = useRef<QwenMessage[]>([])
@@ -45,7 +45,7 @@ export function AssistantPanel({ ctx, uiContext }: Props) {
 
   useEffect(() => {
     Promise.all([qwenStatus(), aiAvailable()]).then(([q, c]) =>
-      setProvider(q.configured ? { kind: 'qwen', label: `${q.model} · Alem Plus` } : c ? { kind: 'claude', label: 'Claude Opus 5.5' } : { kind: 'offline', label: 'офлайн-режим' }),
+      setProvider({ kind: q.configured ? 'qwen' : c ? 'claude' : 'offline' }),
     )
   }, [])
   useEffect(() => {
@@ -98,9 +98,12 @@ export function AssistantPanel({ ctx, uiContext }: Props) {
     <div className="flex h-[calc(100vh-20rem)] min-h-72 flex-col">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--ink-2)]">AI City Assistant</h3>
-        <span className="text-[11px] text-[var(--ink-2)]" title={online ? 'Запросы обрабатывает модель через серверный прокси; ключ остаётся на сервере' : 'Ни ALEM_API_KEY, ни ANTHROPIC_API_KEY не заданы: работает разбор типовых команд'}>
-          {provider === null ? '…' : `${online ? '●' : '▲'} ${provider.label}`}
-        </span>
+        {/* The model's name is not shown; only the offline mode is flagged. */}
+        {online === false && (
+          <span className="text-[11px] text-[var(--ink-2)]" title="Ни ALEM_API_KEY, ни ANTHROPIC_API_KEY не заданы: работает разбор типовых команд">
+            ▲ офлайн-режим
+          </span>
+        )}
       </div>
 
       <div ref={listRef} className="flex-1 space-y-2 overflow-y-auto pr-1 text-sm" aria-live="polite">

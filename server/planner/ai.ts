@@ -134,10 +134,10 @@ export async function briefFromQwen(cfg: AlemConfig, prompt: string): Promise<Br
     max_tokens: 16000,
   })
   const choice = res.choices[0]
-  if (choice?.finish_reason === 'length') throw new Error(`${cfg.model} не уложился в лимит токенов`)
+  if (choice?.finish_reason === 'length') throw new Error('Модель не уложилась в лимит токенов')
   const text = choice?.message.content ?? ''
   const json = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)
-  return briefFromJson(JSON.parse(json) as BriefJson, prompt, 'qwen', cfg.model)
+  return briefFromJson(JSON.parse(json) as BriefJson, prompt, 'qwen', 'модель')
 }
 
 // --- AI review of the computed variants -------------------------------------------------------
@@ -181,9 +181,9 @@ export async function reviewWithQwen(cfg: AlemConfig, p: Project): Promise<Revie
     messages: [{ role: 'system', content: REVIEW_SYSTEM }, { role: 'user', content: JSON.stringify(facts) }],
     max_tokens: 32000,
   })
-  if (res.choices[0]?.finish_reason === 'length') throw new Error(`${cfg.model} не уложился в лимит токенов`)
+  if (res.choices[0]?.finish_reason === 'length') throw new Error('Модель не уложилась в лимит токенов')
   const text = (res.choices[0]?.message.content ?? '').replace(/^\s+/, '').replace(/\*\*/g, '').trim()
-  if (!text) throw new Error(`${cfg.model} не вернул текст заключения`)
+  if (!text) throw new Error('Модель не вернула текст заключения')
   return { text, model: `${cfg.model} (Alem Plus)`, untraced: untracedNumbers(text, facts) }
 }
 

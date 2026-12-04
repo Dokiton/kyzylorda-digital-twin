@@ -61,7 +61,6 @@ export function ComparePanel({ project, variant, onVariant }: { project: Project
         <section className="mb-3 rounded-md border border-[var(--ring)] p-2">
           <div className="mb-1 flex items-center justify-between gap-2">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--ink-2)]">✦ AI-заключение</h3>
-            <span className="text-[10px] text-[var(--ink-2)]">{project.review.model}</span>
           </div>
           <p className="whitespace-pre-wrap text-xs text-[var(--ink-1)]">{project.review.text}</p>
           <p className="mt-1 text-[10px]" style={{ color: project.review.untraced.length ? 'var(--bad-ink)' : 'var(--ink-2)' }}>

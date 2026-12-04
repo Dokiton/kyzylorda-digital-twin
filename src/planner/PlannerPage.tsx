@@ -144,9 +144,11 @@ export default function PlannerPage() {
             <div className="text-[10px] uppercase tracking-wide text-[var(--ink-2)]">Digital Twin Кызылорда</div>
             <h1 className="text-base font-semibold leading-tight text-[var(--ink-1)]">AI City Planner</h1>
           </div>
-          <span className="text-[11px] text-[var(--ink-2)]" title={status?.ai ? 'Запрос и заключение готовит модель на сервере; ключ в браузер не передаётся' : 'Ключ модели не задан на сервере: запрос разбирается правилами'}>
-            {status === null ? '…' : status.ai ? `● ${status.model}` : '▲ без AI-модели'}
-          </span>
+          {status && !status.ai && (
+            <span className="text-[11px] text-[var(--ink-2)]" title="Ключ модели не задан на сервере: запрос разбирается правилами">
+              ▲ без AI-модели
+            </span>
+          )}
         </div>
         {project?.variants && (
           <div className="panel pointer-events-auto flex flex-wrap items-center gap-1 p-1.5" role="radiogroup" aria-label="Вариант застройки">
@@ -222,7 +224,7 @@ export default function PlannerPage() {
         )}
         {status?.ai && !status.research && (
           <p className="text-[11px] text-[var(--ink-2)]">
-            ▲ Поиск реальных цен и компаний недоступен: у {status.model} нет веб-поиска, а без проверяемых ссылок они не подставляются. Нужен ANTHROPIC_API_KEY (Claude с веб-поиском).
+            ▲ Поиск реальных цен и компаний недоступен: у подключённой модели нет веб-поиска, а без проверяемых ссылок они не подставляются. Нужен ANTHROPIC_API_KEY (Claude с веб-поиском).
           </p>
         )}
         {error && <p className="text-xs text-[var(--bad-ink)]">{error}</p>}

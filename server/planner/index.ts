@@ -125,7 +125,7 @@ export function plannerApi(): Plugin {
       if (qwen) {
         try {
           p.brief = await briefFromQwen(qwen, p.prompt)
-          return `Qwen ${qwen.model} (Alem Plus): ${p.brief.summary}`
+          return `Разобрано моделью: ${p.brief.summary}`
         } catch (e) {
           failed.push(`Qwen: ${(e as Error).message}`)
         }
@@ -178,7 +178,7 @@ export function plannerApi(): Plugin {
         p.research = {
           status: 'unavailable',
           message: qwen
-            ? `У ${qwen.model} в Alem Plus нет веб-поиска, а без проверяемых ссылок компании и цены не подставляются. Поиск выполняет Claude с веб-поиском: задайте ANTHROPIC_API_KEY в .env.local на сервере.`
+            ? 'У подключённой модели нет веб-поиска, а без проверяемых ссылок компании и цены не подставляются. Поиск выполняет Claude с веб-поиском: задайте ANTHROPIC_API_KEY в .env.local на сервере.'
             : 'Поиск цен и компаний выполняет Claude с веб-поиском: задайте ANTHROPIC_API_KEY в .env.local на сервере.',
           rates: [], companies: [], searched: 0, dropped: 0,
         }
