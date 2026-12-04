@@ -1,8 +1,7 @@
 // Alem Plus (alem.ai) — OpenAI-compatible LLM API hosting Qwen (model qwen3-8 for this project's key).
 // The key lives only on the server (ALEM_API_KEY in .env.local). The browser reaches the model through
 // /api/alem (same pattern as the /api/anthropic proxy); the planner calls it directly from the server.
-import type { Connect, Plugin } from 'vite'
-import { loadEnv } from 'vite'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 
 export interface AlemConfig {
   key: string
@@ -10,8 +9,7 @@ export interface AlemConfig {
   model: string
 }
 
-export function alemConfig(mode: string, root: string): AlemConfig {
-  const env = loadEnv(mode, root, '')
+export function alemConfig(env: Record<string, string | undefined>): AlemConfig {
   return { key: env.ALEM_API_KEY ?? '', baseUrl: (env.ALEM_BASE_URL || 'https://llm.alem.ai/v1').replace(/\/$/, ''), model: env.ALEM_MODEL || 'qwen3-8' }
 }
 
@@ -39,15 +37,15 @@ export async function alemChat(cfg: AlemConfig, body: Record<string, unknown>, s
   return JSON.parse(text) as ChatResponse
 }
 
-/** Browser → /api/alem/chat/completions → Alem Plus, with the key added here. */
-export function alemProxy(): Plugin {
-  let cfg: AlemConfig = { key: '', baseUrl: '', model: '' }
-  const send = (res: Parameters<Connect.NextHandleFunction>[1], status: number, body: unknown) => {
+/** Browser → /api/alem/chat/completions → Alem Plus, with the key added here. Used by the Vite
+ *  servers (alemProxy) and the Vercel function api/alem.ts. */
+export function createAlemHandler(cfg: AlemConfig) {
+  const send = (res: ServerResponse, status: number, body: unknown) => {
     res.statusCode = status
     res.setHeader('content-type', 'application/json')
     res.end(JSON.stringify(body))
   }
-  const handler: Connect.NextHandleFunction = async (req, res) => {
+  return async (req: IncomingMessage, res: ServerResponse) => {
     const url = (req.url ?? '/').split('?')[0]
     if (req.method === 'GET' && url === '/status') return send(res, 200, { configured: Boolean(cfg.key), model: cfg.model })
     if (req.method !== 'POST' || url !== '/chat/completions') return send(res, 404, { error: { message: 'Only POST /chat/completions is proxied' } })
@@ -75,17 +73,5 @@ export function alemProxy(): Plugin {
     } catch (e) {
       send(res, 502, { error: { message: `Alem Plus unreachable: ${(e as Error).message}` } })
     }
-  }
-  return {
-    name: 'alem-proxy',
-    configResolved(config) {
-      cfg = alemConfig(config.mode, config.root)
-    },
-    configureServer(server) {
-      server.middlewares.use('/api/alem', handler)
-    },
-    configurePreviewServer(server) {
-      server.middlewares.use('/api/alem', handler)
-    },
   }
 }

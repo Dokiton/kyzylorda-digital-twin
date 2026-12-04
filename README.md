@@ -156,12 +156,20 @@ npm run fetch-ml   # только обновить здания Microsoft и т�
 npm run build-tiles
 ```
 
-## Стек
+## Деплой на Vercel
+
+Сайт: https://kyzylorda-digital-twin.vercel.app. Статика — сборка Vite (`dist/`), серверная часть — функции Vercel в `api/` (`planner`, `alem`, `anthropic`), которые используют те же обработчики, что и dev-сервер (`server/`); маршруты `/api/<имя>/...` задаёт `vercel.json`.
+- Проекты AI City Planner на Vercel хранятся в приватном Vercel Blob (`kyzylorda-planner`, подключён к проекту; `BLOB_STORE_ID` + OIDC). Локально — файлы в `data/planner/`.
+- Расчёт идёт в фоне после ответа (`waitUntil`) с бюджетом 285 с при лимите функции 300 с: если время кончается, AI-заключение пропускается, а планировка и смета сохраняются.
+- Переменные окружения проекта: `ALEM_API_KEY` (и при необходимости `ANTHROPIC_API_KEY` для поиска цен и компаний).
+- Деплой вручную: `vercel deploy --prod`. `.vercelignore` не даёт загрузить `.env*` и локальные проекты.
+
+
 - React 19, TypeScript, Vite, Tailwind CSS 4
 - MapLibre GL (карта, векторные тайлы) + deck.gl 9 (3D-здания, меши, потоки, маршруты)
 - OpenStreetMap / Overpass API, OpenFreeMap, Esri World Imagery
 - Claude API (`@anthropic-ai/sdk`, модель `claude-opus-5-5`) для ассистента и реконструкции, через серверный прокси Vite
-- Расчёты двойника — на клиенте; AI City Planner работает через API на том же сервере Vite (`server/planner`), проекты — JSON-файлы в `data/planner/`
+- Расчёты двойника — на клиенте; серверный API (`server/`) работает в dev/preview-сервере Vite и как функции Vercel (`api/`); проекты планировщика — JSON-файлы в `data/planner/` или Vercel Blob
 
 ## Структура
 
@@ -176,7 +184,8 @@ src/
   components/       панели: слои, инфраструктура, сценарии, ЧС, ИИ, реконструкция, инспектор, KPI
   data/loadCity.ts  загрузка данных города
   planner/          AI City Planner: страница, 3D-карта, панели, нормы, планировка и смета (общие с сервером)
-server/planner/     API планировщика: фоновые задачи, хранение проектов, OSM/Overpass, Claude и веб-поиск
+server/             общие обработчики API: прокси Claude и Alem, планировщик (задачи, хранилище, OSM/Overpass, ИИ); vite-plugins.ts — подключение к dev-серверу
+api/                функции Vercel поверх обработчиков из server/
 ```
 
 | Модуль из ТЗ | Где в коде | Статус |

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/planner.ts": {
+      "maxDuration": 300,
+      "includeFiles": "public/data/{buildings.json,city.geojson,roads.geojson,facilities.geojson}"
+    },
+    "api/alem.ts": { "maxDuration": 300 },
+    "api/anthropic.ts": { "maxDuration": 300 }
+  },
+  "rewrites": [
+    { "source": "/api/planner/:path*", "destination": "/api/planner?__path=:path*" },
+    { "source": "/api/alem/:path*", "destination": "/api/alem?__path=:path*" },
+    { "source": "/api/anthropic/:path*", "destination": "/api/anthropic?__path=:path*" }
+  ]
+}

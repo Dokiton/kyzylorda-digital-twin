@@ -3,11 +3,11 @@
 // 2) research: web search for published unit prices and real Kazakh companies. A rate or company
 //    is kept only if its source URL was actually returned by the search in this run.
 import Anthropic from '@anthropic-ai/sdk'
-import { DISTRICT_SITE } from '../../src/sim/district'
-import { RATES } from '../../src/planner/norms'
-import type { Brief, Company, LngLat, Project, Research, ResearchedRate, Review, SiteContext, VariantId } from '../../src/planner/types'
-import { alemChat, type AlemConfig } from '../alem'
-import { VARIANT_IDS } from '../../src/planner/types'
+import { DISTRICT_SITE } from '../../src/sim/district.js'
+import { RATES } from '../../src/planner/norms.js'
+import type { Brief, Company, LngLat, Project, Research, ResearchedRate, Review, SiteContext, VariantId } from '../../src/planner/types.js'
+import { alemChat, type AlemConfig } from '../alem.js'
+import { VARIANT_IDS } from '../../src/planner/types.js'
 
 export const MODEL = 'claude-opus-5-5'
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01'
@@ -126,13 +126,13 @@ export async function briefFromClaude(ai: Anthropic, prompt: string): Promise<Br
 }
 
 /** Qwen on Alem Plus with a JSON-schema response format (checked to work with qwen3-8). */
-export async function briefFromQwen(cfg: AlemConfig, prompt: string): Promise<Brief> {
+export async function briefFromQwen(cfg: AlemConfig, prompt: string, signal?: AbortSignal): Promise<Brief> {
   const res = await alemChat(cfg, {
     messages: [{ role: 'system', content: `${BRIEF_SYSTEM} Answer with JSON only. summary: one sentence up to 20 words; components: 2–4 words each; summary, components and notes in Russian.` }, { role: 'user', content: prompt }],
     response_format: { type: 'json_schema', json_schema: { name: 'brief', strict: true, schema: BRIEF_SCHEMA } },
     // qwen3-8 reasons before answering (3–12k tokens in tests): the limit must leave room for both.
     max_tokens: 16000,
-  })
+  }, signal)
   const choice = res.choices[0]
   if (choice?.finish_reason === 'length') throw new Error('Модель не уложилась в лимит токенов')
   const text = choice?.message.content ?? ''
@@ -175,12 +175,12 @@ export function untracedNumbers(text: string, facts: unknown): number[] {
   return [...new Set(numbersIn(text).filter((n) => !ok(n)))]
 }
 
-export async function reviewWithQwen(cfg: AlemConfig, p: Project): Promise<Review> {
+export async function reviewWithQwen(cfg: AlemConfig, p: Project, signal?: AbortSignal): Promise<Review> {
   const facts = reviewFacts(p)
   const res = await alemChat(cfg, {
     messages: [{ role: 'system', content: REVIEW_SYSTEM }, { role: 'user', content: JSON.stringify(facts) }],
     max_tokens: 32000,
-  })
+  }, signal)
   if (res.choices[0]?.finish_reason === 'length') throw new Error('Модель не уложилась в лимит токенов')
   const text = (res.choices[0]?.message.content ?? '').replace(/^\s+/, '').replace(/\*\*/g, '').trim()
   if (!text) throw new Error('Модель не вернула текст заключения')

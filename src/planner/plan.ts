@@ -1,9 +1,9 @@
 // Layout and engineering model of the AI City Planner. Deterministic: the same brief and site always
 // give the same plan, and every quantity is computed from the drawn geometry and the norms in norms.ts.
 // Runs on the server (job pipeline) and in the browser (estimate recalculation after rate edits).
-import { offsetM } from '../lib/geo'
-import { ASSUMED, CONTINGENCY_PCT, DESIGN_PCT, INTENSITY, LOGISTICS_PCT, NORMS, PERSONS_PER_FLAT, RATES, VARIANTS, type VariantSpec } from './norms'
-import type { Brief, EstimateLine, LngLat, Metric, PlanFeature, ResearchedRate, SiteContext, Trust, Variant, VariantId } from './types'
+import { offsetM } from '../lib/geo.js'
+import { ASSUMED, CONTINGENCY_PCT, DESIGN_PCT, INTENSITY, LOGISTICS_PCT, NORMS, PERSONS_PER_FLAT, RATES, VARIANTS, type VariantSpec } from './norms.js'
+import type { Brief, EstimateLine, LngLat, Metric, PlanFeature, ResearchedRate, SiteContext, Trust, Variant, VariantId } from './types.js'
 
 const Q = 140 // quarter side, m
 const STREET = 20 // right of way between quarters, m

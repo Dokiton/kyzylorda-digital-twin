@@ -1,6 +1,6 @@
 import type { Position } from 'geojson'
-import { distanceToLine, offsetM } from '../lib/geo'
-import type { Bank, DistrictFeature, RawBuilding } from '../types'
+import { distanceToLine, offsetM } from '../lib/geo.js'
+import type { Bank, DistrictFeature, RawBuilding } from '../types.js'
 
 // Default plot for a new residential district: empty land on the left bank next to a main road,
 // ~2 km from the central bridge (chosen from OSM: no buildings within 600 m, river 1.8 km away).

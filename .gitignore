@@ -7,3 +7,4 @@ public/maplibre-gl-worker.mjs
 .env.*
 !.env.example
 data/planner
+.vercel

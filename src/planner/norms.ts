@@ -2,7 +2,7 @@
 // rests on. None of the KZT rates below is a confirmed price: they are working assumptions of the
 // order of magnitude, shown as such in the UI, and are replaced by web-researched rates with a cited
 // source (server/planner/ai.ts) or by the user's own figures. A commercial offer is needed for each.
-import type { VariantId } from './types'
+import type { VariantId } from './types.js'
 
 export const PERSONS_PER_FLAT = 2.8 // same household size as the twin's what-if engine (src/sim/district.ts)
 

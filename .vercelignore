@@ -1,0 +1,9 @@
+# Secrets and local data never leave this machine.
+.env
+.env.*
+!.env.example
+data/planner
+dist
+node_modules
+scripts/.cache
+*.tsbuildinfo
