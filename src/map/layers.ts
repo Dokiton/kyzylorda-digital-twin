@@ -2,8 +2,9 @@ import type { ExpressionSpecification, GeoJSONSource, Map as MlMap } from 'mapli
 import { DATA_URL, FALLBACK_HEIGHT_M, tone, type Daylight, type Theme } from '../config'
 import type { Building, BuildingSource, CityFC, ColorMode, DistrictFeature } from '../types'
 import type { LayerGroups } from './MapView'
-import { MATERIALS, SCALES, STATUS, VERIFICATION, accent, typeColors } from './palette'
+import { HOUSE_WALLS, MATERIALS, SCALES, STATUS, VERIFICATION, accent, typeColors } from './palette'
 import { SATELLITE_LAYER, imageryPaint, sunLight } from './style'
+import { LOD3_ZOOM } from './lod'
 
 export const SRC = { buildings: 'twin-buildings', district: 'twin-district', city: 'twin-city', selection: 'twin-selection', tiles: 'openmaptiles' }
 export const SOURCE_LAYER = 'buildings' // layer name inside public/data/tiles
@@ -37,12 +38,21 @@ const fromState: Read = (prop) => ['feature-state', prop]
 const num = (read: Read, prop: string): ExpressionSpecification => ['to-number', ['coalesce', read(prop), 0]]
 const str = (read: Read, prop: string): ExpressionSpecification => ['to-string', ['coalesce', read(prop), '']]
 
-export function buildingColor(mode: ColorMode, theme: Theme, read: Read = fromState) {
+export function buildingColor(mode: ColorMode, theme: Theme, read: Read = fromState): ExpressionSpecification {
+  const selected = (base: ExpressionSpecification) =>
+    ['case', ['boolean', ['feature-state', 'selected'], false], accent(theme), base] as ExpressionSpecification
+  // From LOD 3 on, private houses carry a pitched roof (deck.gl), so their walls turn to plaster.
+  if (mode === 'realistic' && read === fromState)
+    return ['step', ['zoom'], selected(baseColor(mode, theme, read, false)), LOD3_ZOOM, selected(baseColor(mode, theme, read, true))] as ExpressionSpecification
+  return selected(baseColor(mode, theme, read, false))
+}
+
+function baseColor(mode: ColorMode, theme: Theme, read: Read, walls: boolean): ExpressionSpecification {
   let base: ExpressionSpecification
   if (mode === 'realistic') {
     base = [
       'match', str(read, 'cls'),
-      ['house', 'aux'], variant(MATERIALS.roofs),
+      ['house', 'aux'], variant(walls ? HOUSE_WALLS : MATERIALS.roofs),
       ['apartments', 'commercial'], variant(MATERIALS.concrete),
       'social', MATERIALS.sandstone,
       MATERIALS.graphite,
@@ -60,7 +70,7 @@ export function buildingColor(mode: ColorMode, theme: Theme, read: Read = fromSt
     const colors = s.colors(theme)
     base = ['interpolate', ['linear'], num(read, s.prop), ...s.stops.flatMap((v, i) => [v, colors[i]])] as ExpressionSpecification
   }
-  return ['case', ['boolean', ['feature-state', 'selected'], false], accent(theme), base] as ExpressionSpecification
+  return base
 }
 
 const tileHeight: ExpressionSpecification = ['coalesce', ['get', 'render_height'], FALLBACK_HEIGHT_M]

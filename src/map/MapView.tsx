@@ -11,6 +11,7 @@ import { fromTileGeometry } from '../lib/model'
 import type { Building, BuildingSource, CityFC, CityKpi, ColorMode, DistrictFeature, Selection } from '../types'
 import { patchMapForDeck } from './deck/compat'
 import { PICKABLE_DECK_LAYERS } from './deck/deckLayers'
+import { DETAIL_PREFIX, detailBuildingAt } from './deck/details'
 import { ROADS_LAYER, tripTime } from './deck/infraLayers'
 import {
   CLICKABLE, LAYER, SRC, addTwinLayers, buildingColor, buildingTarget, setBuildingMetrics, setBuildingSource, setDaylight, setDistrict,
@@ -261,6 +262,21 @@ export function MapView(props: Props) {
 
     const layers = CLICKABLE.filter((id) => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none')
     const f = map.queryRenderedFeatures(e.point, { layers })[0]
+    // LOD 3 roofs and balconies stand outside the MapLibre extrusion: a click on them selects their building,
+    // unless MapLibre found a building nearer to the camera.
+    const roofHit = overlayRef.current?.pickObject({ x: e.point.x, y: e.point.y, radius: 2, unproject3D: true, layerIds: (latest.current.deckLayers ?? []).map((l) => l.id).filter((id) => id.startsWith(DETAIL_PREFIX)) })
+    const roofOf = roofHit?.coordinate && detailBuildingAt(roofHit.layer!.id, [roofHit.coordinate[0], roofHit.coordinate[1]])
+    if (roofOf && roofHit?.coordinate) {
+      const other = f && (f.layer.id === LAYER.twin || f.layer.id === LAYER.district) ? byId.get(Number(f.id)) : undefined
+      // Camera position from deck.gl's viewport (MapLibre does not expose it).
+      const deck = (overlayRef.current as unknown as { _deck?: { getViewports(): { cameraPosition: number[]; unprojectPosition(p: number[]): number[] }[] } })._deck
+      const vp = deck?.getViewports()[0]
+      const cam = vp?.unprojectPosition(vp.cameraPosition)
+      const dist = (p: [number, number]) => (cam ? Math.hypot((p[0] - cam[0]) * Math.cos((p[1] * Math.PI) / 180), p[1] - cam[1]) * 111000 : 0)
+      const b = byId.get(roofOf.id) ?? roofOf
+      if (!other || other.id === b.id || dist(other.c) + 3 > dist([roofHit.coordinate[0], roofHit.coordinate[1]]))
+        return { kind: 'building', building: b, source: 'twin' }
+    }
     if (!f) return null
     if (f.layer.id === LAYER.twin || f.layer.id === LAYER.district) {
       const b = byId.get(Number(f.id))

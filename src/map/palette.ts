@@ -110,3 +110,23 @@ export function scaleRgb(stops: number[], colors: string[], v: number): [number,
   }
   return rgb(colors[colors.length - 1])
 }
+
+/** Plaster and brick of private houses' walls, seen at LOD 3 once the pitched roof is on top. */
+export const HOUSE_WALLS = ['#e7dfcf', '#d9cdb5', '#efe8da']
+
+/**
+ * The same colour as buildingColor() gives the extrusion, in RGB, for deck.gl detail meshes;
+ * undefined in the realistic mode, where details keep their own materials.
+ */
+export function buildingRgb(
+  b: { cls: string; group: TypeGroup; geo: GeometryStatus } & Record<string, unknown>,
+  mode: ColorMode,
+  theme: Theme,
+): [number, number, number] | undefined {
+  const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number]
+  if (mode === 'realistic') return undefined
+  if (mode === 'type') return rgb(typeColors(theme)[b.group])
+  if (mode === 'verified') return rgb(VERIFICATION[b.geo].color)
+  const s = SCALES[mode]
+  return scaleRgb(s.stops, s.colors(theme), Number(b[s.prop] ?? 0))
+}

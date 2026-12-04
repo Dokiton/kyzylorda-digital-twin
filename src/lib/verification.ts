@@ -1,5 +1,6 @@
 // Data & Verification: what the twin knows, where it comes from, and what it has to make up.
 import type { Building, GeometryStatus } from '../types'
+import { BIG_HOUSE_M2, STOREY } from './model'
 
 export function statusCounts(buildings: Building[]) {
   const counts: Record<GeometryStatus, number> = { confirmed: 0, reconstructed: 0, assumed: 0, insufficient: 0, virtual: 0 }
@@ -15,10 +16,17 @@ export function heightSource(b: Building): string {
   if (b.sch && b.rc === 'assumed' && !b.rp) return `типовой проект школы: ${b.lv} эт. (в OSM этажность не указана)`
   if (b.rc === 'reconstructed') return `AI-реконструкция по ${b.rp ?? 0} фото: ${b.lv} эт., ${b.h} м до карниза`
   if (b.rc === 'assumed') return `AI-оценка по ${b.rp ?? 0} фото (частично по соседям): ${b.lv} эт.`
-  if (b.h) return `OSM height = ${b.h} м`
-  if (b.lv) return `OSM building:levels = ${b.lv} × 3,2 м`
-  return b.geo === 'assumed' ? `тип «${b.b}» из OSM, этажность по нормам типа` : 'нет данных: этажность по площади застройки'
+  const s = STOREY[b.cls]
+  const rule = `${num(s.m)} м на этаж + ${num(s.extra)} м цоколь/парапет`
+  const roof = b.cls === 'house' || b.cls === 'aux' ? '; скатная крыша поверх — процедурная' : ''
+  if (b.h) return `OSM height = ${b.h} м до карниза${roof}`
+  if (b.lv) return `OSM building:levels = ${b.lv} эт. × ${rule}${roof}`
+  const big = b.cls === 'house' && b.floors === 2 ? `допущение: дом ≥ ${BIG_HOUSE_M2} м² — 2 эт.; ` : ''
+  const what = b.geo === 'assumed' ? `тип «${b.b}» из OSM, этажность по нормам типа` : 'нет данных: тип и этажность по площади застройки'
+  return `${what}: ${big}${b.floors} эт. × ${rule}${roof}`
 }
+
+const num = (v: number) => v.toLocaleString('ru-RU', { maximumFractionDigits: 1 })
 
 export type Origin = 'osm' | 'model' | 'assumption' | 'missing'
 export const ORIGIN_LABEL: Record<Origin, string> = {
@@ -34,7 +42,7 @@ export const DATA_GAPS: { topic: string; origin: Origin; gap: string; instead: s
     topic: 'Высота зданий',
     origin: 'osm',
     gap: 'Этажность указана у ~3 % зданий, высота — ни у одного',
-    instead: 'Остальные получают высоту по типу здания и помечены как предположительные',
+    instead: 'Остальные получают этажность и высоту этажа по классу здания (дом 3 м + цоколь, многоэтажка 3 м + техподполье и чердак, соцобъект 3,6 м) и помечены как предположительные; дома ≥ 250 м² считаются двухэтажными',
   },
   {
     topic: 'Пропущенные здания',
@@ -52,7 +60,7 @@ export const DATA_GAPS: { topic: string; origin: Origin; gap: string; instead: s
     topic: 'Форма крыш и фасады',
     origin: 'missing',
     gap: 'roof:shape почти не заполнен; фотографий фасадов в системе нет',
-    instead: 'Крыши плоские, окна фасадов — процедурная текстура, а не реальная раскладка',
+    instead: 'Скатные крыши частного сектора и детали многоэтажек (пояса, лоджии, парапет) достроены процедурно по типовым решениям; окна — текстура, а не реальная раскладка',
   },
   {
     topic: 'Сети водоснабжения',

@@ -45,7 +45,7 @@ class Builder {
 }
 
 /** A band around the footprint, `out` metres proud of the wall, from z0 to z1: outer faces and the top. */
-function band(bld: Builder, ring: number[][], out: number, z0: number, z1: number) {
+export function band(bld: { quad(a: number[], b: number[], c: number[], d: number[], nrm: number[]): void }, ring: number[][], out: number, z0: number, z1: number) {
   const pts = ring.slice(0, -1)
   const n = pts.length
   let area = 0

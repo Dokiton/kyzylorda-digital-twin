@@ -3,6 +3,8 @@ export interface Facade {
   id: number
   ring: number[][]
   height: number
+  plinth?: number // storeys start above the plinth, `floorH` apart: window rows follow them
+  floorH?: number
 }
 import { FACADE_TILE_M } from './textures'
 
@@ -88,7 +90,8 @@ export function facadeMesh(buildings: Facade[], origin: [number, number]): MeshD
     for (let i = 1; i < ring.length; i++) area += (ring[i - 1][0] - ring[i][0]) * (ring[i - 1][1] + ring[i][1])
     const pts = area > 0 ? ring : [...ring].reverse() // counter-clockwise: outward normal is on the right
 
-    const [z0, z1] = [0.3, b.height - 0.2]
+    const [z0, z1] = [b.plinth ?? 0.3, b.height - 0.2]
+    const vScale = b.floorH ? 3.2 / b.floorH : 1 // texture rows are 3.2 m storeys
     let u = (b.id % 8) * 3 // vary the window pattern between buildings
     for (let i = 1; i < pts.length; i++) {
       const [a, c] = [pts[i - 1], pts[i]]
@@ -104,7 +107,7 @@ export function facadeMesh(buildings: Facade[], origin: [number, number]): MeshD
       p.push(ax, ay, z0, cx, cy, z0, cx, cy, z1, ax, ay, z1)
       for (let k = 0; k < 4; k++) n.push(nx, ny, 0)
       const [u0, u1] = [u / FACADE_TILE_M.width, (u + len) / FACADE_TILE_M.width]
-      const [v0, v1] = [z0 / FACADE_TILE_M.height, z1 / FACADE_TILE_M.height]
+      const [v0, v1] = b.floorH ? [0, ((z1 - z0) * vScale) / FACADE_TILE_M.height] : [z0 / FACADE_TILE_M.height, z1 / FACADE_TILE_M.height]
       uv.push(u0, v0, u1, v0, u1, v1, u0, v1)
       idx.push(o, o + 1, o + 2, o, o + 2, o + 3)
       u += len

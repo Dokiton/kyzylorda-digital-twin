@@ -5,7 +5,8 @@ import type { Daylight, Theme } from '../../config'
 import type { EnergyModel } from '../../lib/energy'
 import type { TrafficModel, Trip } from '../../lib/traffic'
 import type { WaterModel } from '../../lib/water'
-import type { BuildingSource, CityFC, CityKpi } from '../../types'
+import type { BuildingSource, CityFC, CityKpi, ColorMode } from '../../types'
+import { detailLayers, type DetailGroup } from './details'
 import type { LayerGroups } from '../MapView'
 import { LAYER } from '../layers'
 import { ROADS_LAYER, SUBSTATIONS_LAYER, heatLayer, outlineLayer, roadsLayer, substationsLayer, tripsLayer } from './infraLayers'
@@ -65,6 +66,9 @@ interface Params {
   roofs?: Roof[] // pitched roofs of buildings rebuilt from photos
   selectedBuilding?: number
   schools?: SchoolDetails
+  detail: DetailGroup[] // LOD 3 roofs of the private sector and apartment facades
+  mode: ColorMode
+  buildings: unknown // identity changes with building metrics
 }
 
 export function buildDeckLayers(p: Params): Layer[] {
@@ -106,6 +110,9 @@ export function buildDeckLayers(p: Params): Layer[] {
   if (p.source === 'twin' && p.roofs) layers.push(...roofLayers(p.roofs))
   if (p.source === 'twin') layers.push(...monumentLayers(p.selectedBuilding, night))
   if (p.source === 'twin' && p.schools) layers.push(...schoolLayers(p.schools, p.selectedBuilding, night))
+
+  if (p.source === 'twin' && p.detail.length)
+    layers.push(...detailLayers({ groups: p.detail, mode: p.mode, theme: p.theme, night, selected: p.selectedBuilding, stamp: p.buildings }))
 
   const facadeLight = night ? 'night' : 'day'
   for (const { group, mesh } of p.source === 'twin' ? meshesFor(p.lod3) : []) {

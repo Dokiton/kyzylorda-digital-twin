@@ -25,7 +25,7 @@ const hex = (s: string | undefined, fallback: string): [number, number, number, 
 }
 
 /** Minimum-area rectangle of a ring given in metres: centre, long axis u, half-length l, half-width w. */
-function rectangle(pts: [number, number][]) {
+export function rectangle(pts: [number, number][]) {
   let best: { c: [number, number]; u: [number, number]; l: number; w: number; area: number } | undefined
   for (let i = 0; i < pts.length - 1; i++) {
     const [dx, dy] = [pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]]

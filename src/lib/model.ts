@@ -1,10 +1,9 @@
 // Urban metrics model. Every coefficient is a calibration assumption for the demo,
 // kept in one place so the scenario engine (stage 3) can recompute from it.
-import { FALLBACK_HEIGHT_M } from '../config'
 import type { Bank, BridgeLoad, Building, BuildingClass, BuildingMetrics, CityKpi, GeometryStatus, RawBuilding, TypeGroup } from '../types'
 import { LOAD_PEAK_FACTOR } from './profiles'
 
-const FLOOR_M = 3.2
+const FLOOR_M = 3.2 // generic storey, only for OpenFreeMap tile buildings (fromTileGeometry)
 const SOCIAL = new Set(['school', 'kindergarten', 'hospital', 'clinic', 'university', 'college', 'public', 'government', 'civic', 'fire_station', 'sports_centre', 'mosque', 'church', 'place_of_worship', 'townhall', 'police', 'library', 'theatre'])
 const COMMERCIAL = new Set(['retail', 'commercial', 'office', 'supermarket', 'hotel', 'kiosk', 'fast_food', 'cafe', 'restaurant', 'bank', 'fuel', 'marketplace', 'pharmacy'])
 const INDUSTRIAL = new Set(['industrial', 'warehouse', 'hangar', 'transportation', 'service', 'manufacture'])
@@ -76,13 +75,37 @@ export function classify(b: Pick<RawBuilding, 'b' | 'am' | 'lv' | 'a'>): Buildin
   return 'other'
 }
 
-function heightOf(b: RawBuilding, cls: BuildingClass): number {
-  if (b.h) return b.h
-  if (b.lv) return b.lv * FLOOR_M + (cls === 'house' ? 1 : 0)
-  if (cls === 'house') return 4.5
-  if (cls === 'aux') return 3
-  if (cls === 'apartments') return COEF.apartments.floors * FLOOR_M
-  return FALLBACK_HEIGHT_M
+/**
+ * Storeys per class: floor-to-floor height and what is added once (plinth below the first floor,
+ * parapet or attic above the last). Heights end at the eaves; pitched roofs are drawn on top (LOD 3).
+ * Kazakh typical practice: private houses on a ~1 m plinth, panel blocks with a technical
+ * underground and an attic, public buildings with 3.3–3.6 m storeys.
+ */
+export const STOREY: Record<BuildingClass, { m: number; extra: number }> = {
+  house: { m: 3.0, extra: 1.0 },
+  aux: { m: 2.6, extra: 0.2 },
+  apartments: { m: 3.0, extra: 2.2 },
+  social: { m: 3.6, extra: 1.5 },
+  commercial: { m: 3.6, extra: 1.2 },
+  industrial: { m: 5.0, extra: 0.8 },
+  other: { m: 3.3, extra: 1.0 },
+}
+// Assumption: a private house with a footprint this large is usually two storeys.
+export const BIG_HOUSE_M2 = 250
+
+/** Storeys and height to the eaves. Mapped storeys and heights from OSM are kept as they are. */
+function storeysOf(b: RawBuilding, cls: BuildingClass): { floors: number; height: number } {
+  const s = STOREY[cls]
+  if (b.h) return { floors: b.lv ?? Math.max(1, Math.round((b.h - s.extra) / s.m)), height: b.h }
+  const floors = b.lv ?? (cls === 'house' && b.a >= BIG_HOUSE_M2 ? 2 : COEF[cls].floors)
+  return { floors, height: floors * s.m + s.extra }
+}
+
+/** Where the storeys sit on the facade: plinth height and floor-to-floor height (for LOD 3 detail). */
+export function storeyLayout(b: Pick<Building, 'cls' | 'floors' | 'height'>): { plinth: number; floorH: number } {
+  const s = STOREY[b.cls]
+  const plinth = Math.min(1.2, s.extra * 0.55)
+  return { plinth, floorH: Math.max(2.4, (b.height - s.extra) / Math.max(1, b.floors)) }
 }
 
 const clamp = (v: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v))
@@ -102,8 +125,7 @@ export function geometryStatus(b: RawBuilding): GeometryStatus {
 export function computeMetrics(b: RawBuilding, levers: ClimateLevers = NO_CLIMATE_LEVERS): BuildingMetrics {
   const cls = classify(b)
   const c = COEF[cls]
-  const height = heightOf(b, cls)
-  const floors = b.lv ?? Math.max(1, Math.round(height / FLOOR_M))
+  const { floors, height } = storeysOf(b, cls)
   const floorArea = b.a * floors
   const residents =
     cls === 'house' ? PERSONS_PER_HOUSE : cls === 'apartments' ? (floorArea * 0.75) / M2_PER_PERSON : 0

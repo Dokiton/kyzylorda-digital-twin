@@ -13,7 +13,7 @@ import type { TwinContext } from './ai/tools'
 import { loadCityData, loadEmergencyData, type CityData } from './data/loadCity'
 import { EmergencyPanel, type EmergencyTool } from './components/EmergencyPanel'
 import { INCIDENTS, simulateEmergency, streetAt, type EmergencyData, type IncidentKind, type Profile } from './sim/emergency'
-import { CLASS_LABEL } from './lib/model'
+import { CLASS_LABEL, storeyLayout } from './lib/model'
 import { hourLabel } from './lib/profiles'
 import { PEAK_HOUR } from './lib/profiles'
 import { buildDeckLayers, type FacadeGroup } from './map/deck/deckLayers'
@@ -28,6 +28,7 @@ import { roofsFor } from './map/deck/roofs'
 import { LANDMARKS, withLandmarks } from './data/landmarks'
 import { schoolsOf, withSchools } from './data/schools'
 import { schoolDetails } from './map/deck/schools'
+import { detailed, roofed, type DetailGroup } from './map/deck/details'
 
 const RECALC_DELAY_MS = 250
 const CENTRAL_BRIDGE: [number, number] = [65.4947, 44.8247]
@@ -117,22 +118,36 @@ export default function App() {
     }
   }, [view, blockStore])
 
-  const lod3 = useMemo<FacadeGroup[]>(() => {
-    const height = (id: number) => byId.get(id)?.height ?? 0
-    const groups: FacadeGroup[] = blocks.map((b) => ({
+  const { lod3, detail } = useMemo(() => {
+    const facade = (id: number, ring: number[][]) => {
+      const b = byId.get(id)
+      return { id, ring, height: b?.height ?? 0, ...(b && storeyLayout(b)) }
+    }
+    const lod3: FacadeGroup[] = blocks.map((b) => ({ key: b.key, center: b.center, facades: b.footprints.map((f) => facade(f.id, f.ring)) }))
+    // Pitched roofs and apartment facade detail, one mesh per block.
+    const detail: DetailGroup[] = blocks.map((b) => ({
       key: b.key,
       center: b.center,
-      facades: b.footprints.map((f) => ({ ...f, height: height(f.id) })),
+      items: b.footprints.flatMap((f) => {
+        const bld = byId.get(f.id)
+        return bld && (roofed(bld) || detailed(bld)) ? [{ ring: f.ring, b: bld }] : []
+      }),
     }))
     // Scenario buildings get window facades; landmarks not in OSM have their own facade parts.
     const district = (twin?.district ?? []).filter((f) => !f.properties.lm)
-    if (district.length && view && view.zoom >= LOD3_ZOOM)
-      groups.push({
-        key: `district-${district.length}-${district[0].properties.c.join(',')}`,
-        center: district[0].properties.c,
-        facades: district.map((f) => ({ id: f.properties.id, ring: f.geometry.coordinates[0], height: height(f.properties.id) })),
+    if (district.length && view && view.zoom >= LOD3_ZOOM) {
+      const key = `district-${district.length}-${district[0].properties.c.join(',')}`
+      const center = district[0].properties.c
+      lod3.push({ key, center, facades: district.map((f) => facade(f.properties.id, f.geometry.coordinates[0])) })
+      detail.push({
+        key, center,
+        items: district.flatMap((f) => {
+          const bld = byId.get(f.properties.id)
+          return bld && detailed(bld) ? [{ ring: f.geometry.coordinates[0], b: bld }] : []
+        }),
       })
-    return groups
+    }
+    return { lod3, detail }
   }, [blocks, byId, twin, view])
 
   useEffect(() => {
@@ -216,10 +231,10 @@ export default function App() {
     () =>
       data && twin &&
       buildDeckLayers({
-        ...twin, lod3, city: data.city, trips, hour, theme, daylight, groups, source: activeSource,
+        ...twin, lod3, detail, mode, city: data.city, trips, hour, theme, daylight, groups, source: activeSource,
         selectedId, selectedEdge, site, area, closure: scenario.closure, emergency: showEmergency ? emergency : undefined, roofs, selectedBuilding, schools,
       }),
-    [data, twin, lod3, trips, hour, theme, daylight, groups, activeSource, selectedId, selectedEdge, site, area, scenario.closure, emergency, showEmergency, roofs, selectedBuilding, schools],
+    [data, twin, lod3, detail, mode, trips, hour, theme, daylight, groups, activeSource, selectedId, selectedEdge, site, area, scenario.closure, emergency, showEmergency, roofs, selectedBuilding, schools],
   )
 
   const assistantCtx = useMemo<TwinContext | undefined>(() => {
