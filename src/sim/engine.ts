@@ -9,7 +9,7 @@ import { computeKpi, enrich } from '../lib/model'
 import { computeTraffic, networkTotals, type TrafficModel } from '../lib/traffic'
 import { computeWater, type WaterModel } from '../lib/water'
 import { PEAK_HOUR } from '../lib/profiles'
-import type { Building, CityKpi, CityProps, DistrictFeature } from '../types'
+import type { Building, CityFC, CityKpi, CityProps, DistrictFeature } from '../types'
 import { DISTRICT_SITE, districtBuildings, facilityBuildings, type PlannedFacility, type SiteContext } from './district'
 
 export interface Scenario {
@@ -70,17 +70,22 @@ export interface Evaluation {
   recomputed: { id: NodeId; ms: number }[]
 }
 
-export function createEngine(data: CityData) {
-  const river = (data.city.features.find((f) => f.properties.kind === 'river')?.geometry as LineString).coordinates
-  const bridges = data.city.features.filter((f) => f.properties.kind === 'bridge').map((f) => f.properties)
-  const banks = data.city.features.filter((f) => f.properties.kind === 'zone')
-  const site: SiteContext = {
+/** The river and the two banks: what placing a new building needs to know about the city. */
+export function siteContextOf(city: CityFC): SiteContext {
+  const river = (city.features.find((f) => f.properties.kind === 'river')?.geometry as LineString).coordinates
+  const banks = city.features.filter((f) => f.properties.kind === 'zone')
+  return {
     river,
     bankOf: (p) => {
       const zone = banks.find((f) => inRing(p, (f.geometry as Polygon).coordinates[0]))
       return zone ? (zone.properties.id === 'left-bank' ? 'L' : 'R') : undefined
     },
   }
+}
+
+export function createEngine(data: CityData) {
+  const bridges = data.city.features.filter((f) => f.properties.kind === 'bridge').map((f) => f.properties)
+  const site = siteContextOf(data.city)
 
   // Listed in topological order.
   const nodes: { [K in NodeId]: NodeDef<K> } = {

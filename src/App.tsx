@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { tone, type Daylight, type Theme } from './config'
 import { InfraPanel, type InfraTab } from './components/InfraPanel'
 import { Inspector } from './components/Inspector'
@@ -7,9 +7,13 @@ import { LayerPanel } from './components/LayerPanel'
 import { PRESETS, ScenarioPanel, type PresetId } from './components/ScenarioPanel'
 import { Timeline } from './components/Timeline'
 import { LodBadge } from './components/LodBadge'
+import { AssistantPanel } from './components/AssistantPanel'
+import type { TwinContext } from './ai/tools'
 import { loadCityData, loadEmergencyData, type CityData } from './data/loadCity'
 import { EmergencyPanel, type EmergencyTool } from './components/EmergencyPanel'
 import { INCIDENTS, simulateEmergency, streetAt, type EmergencyData, type IncidentKind, type Profile } from './sim/emergency'
+import { CLASS_LABEL } from './lib/model'
+import { hourLabel } from './lib/profiles'
 import { PEAK_HOUR } from './lib/profiles'
 import { buildDeckLayers, type FacadeGroup } from './map/deck/deckLayers'
 import { BlockStore, LOD3_ZOOM, lodAt, type Block, type View } from './map/lod'
@@ -17,7 +21,10 @@ import { tripsFor } from './map/deck/infraLayers'
 import { MapView, type CameraCommand, type CameraKind, type Focus, type LayerGroups } from './map/MapView'
 import { DISTRICT_SITE, districtOutline, isDistrictHousing } from './sim/district'
 import { BASELINE, createEngine, type Scenario } from './sim/engine'
-import type { BuildingSource, ColorMode, Selection } from './types'
+import type { Building, BuildingSource, ColorMode, Selection } from './types'
+import { loadReconstructions, saveReconstructions, withReconstructions, type Reconstruction } from './ai/reconstruct'
+import { roofsFor } from './map/deck/roofs'
+import { LANDMARKS, withLandmarks } from './data/landmarks'
 
 const RECALC_DELAY_MS = 250
 const CENTRAL_BRIDGE: [number, number] = [65.4947, 44.8247]
@@ -31,7 +38,8 @@ const PRESET_VIEW: Record<PresetId, { focus: Omit<Focus, 'key'>; tab: InfraTab; 
 }
 
 export default function App() {
-  const [data, setData] = useState<CityData | null>(null)
+  const [loaded, setLoaded] = useState<CityData | null>(null)
+  const [recon, setRecon] = useState<Record<number, Reconstruction>>(loadReconstructions)
   const [error, setError] = useState<string | null>(null)
   const [theme, setTheme] = useState<Theme>('dark')
   const [daylight, setDaylight] = useState<Daylight>('day')
@@ -41,7 +49,7 @@ export default function App() {
   const [selection, setSelection] = useState<Selection>(null)
   const [online, setOnline] = useState(true)
   const [hour, setHour] = useState(PEAK_HOUR.traffic)
-  const [leftTab, setLeftTab] = useState<'map' | 'whatif' | 'emergency'>('map')
+  const [leftTab, setLeftTab] = useState<LeftTab>('map')
   const [emData, setEmData] = useState<EmergencyData | null>(null)
   const [emTool, setEmTool] = useState<EmergencyTool>(null)
   const [emKind, setEmKind] = useState<IncidentKind>('fire')
@@ -58,10 +66,13 @@ export default function App() {
   const [areaMode, setAreaMode] = useState(false)
   const [blocks, setBlocks] = useState<Block[]>([])
   const blockStore = useMemo(() => new BlockStore(), [])
+  // Live values for the AI assistant's tools, which run outside React's render cycle.
+  const live = useRef({ draft, selection, hour, emData, blocked })
+  live.current = { draft, selection, hour, emData, blocked }
   const sideRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    loadCityData().then(setData, (e: Error) => setError(e.message))
+    loadCityData().then(setLoaded, (e: Error) => setError(e.message))
   }, [])
 
   useEffect(() => {
@@ -74,6 +85,10 @@ export default function App() {
     return () => clearTimeout(id)
   }, [draft])
 
+  // Buildings rebuilt from photos replace their OSM shape in every model of the twin.
+  const withLm = useMemo(() => loaded && withLandmarks(loaded), [loaded])
+  const data = useMemo(() => withLm && withReconstructions(withLm, recon), [withLm, recon])
+  useEffect(() => saveReconstructions(recon), [recon])
   const engine = useMemo(() => data && createEngine(data), [data])
   const base = useMemo(() => engine?.(BASELINE).state, [engine])
   const evaluation = useMemo(() => engine?.(scenario), [engine, scenario])
@@ -156,19 +171,67 @@ export default function App() {
 
   const housing = useMemo(() => twin?.district.filter((f) => isDistrictHousing(f.properties.id)) ?? [], [twin])
   const site = useMemo(() => (housing.length ? districtOutline(housing) : undefined), [housing])
+  const roofs = useMemo(() => roofsFor(recon, byId), [recon, byId])
+  const footprint = useCallback((b: Building) => blockStore.footprint(b.id, b.c), [blockStore])
   const activeSource = online ? source : 'twin'
   const selectedId = liveSelection?.kind === 'city' ? liveSelection.feature.id : undefined
   const selectedEdge = liveSelection?.kind === 'road' ? liveSelection.edge : undefined
+  const selectedBuilding = liveSelection?.kind === 'building' ? liveSelection.building.id : undefined
   const area = liveSelection?.kind === 'area' ? liveSelection.ring : undefined
   const deckLayers = useMemo(
     () =>
       data && twin &&
       buildDeckLayers({
         ...twin, lod3, city: data.city, trips, hour, theme, daylight, groups, source: activeSource,
-        selectedId, selectedEdge, site, area, closure: scenario.closure, emergency: showEmergency ? emergency : undefined,
+        selectedId, selectedEdge, site, area, closure: scenario.closure, emergency: showEmergency ? emergency : undefined, roofs, selectedBuilding,
       }),
-    [data, twin, lod3, trips, hour, theme, daylight, groups, activeSource, selectedId, selectedEdge, site, area, scenario.closure, emergency, showEmergency],
+    [data, twin, lod3, trips, hour, theme, daylight, groups, activeSource, selectedId, selectedEdge, site, area, scenario.closure, emergency, showEmergency, roofs, selectedBuilding],
   )
+
+  const assistantCtx = useMemo<TwinContext | undefined>(() => {
+    if (!data || !engine) return undefined
+    return {
+      data,
+      evaluate: (s) => engine(s).state,
+      getScenario: () => live.current.draft,
+      setScenario: (s) => {
+        live.current.draft = s
+        setDraft(s)
+        setScenario(s)
+      },
+      getSelection: () => live.current.selection,
+      select: (s) => {
+        live.current.selection = s
+        setSelection(s)
+      },
+      getHour: () => live.current.hour,
+      setHour,
+      setMode: (m) => source === 'twin' && setMode(m),
+      setInfraTab,
+      setLeftTab: () => {}, // the chat stays open; the panels it changes are on the right
+      focus: (center, zoom) => setFocus({ center, zoom, pitch: 55, bearing: -20, key: Date.now() }),
+      runIncident: async (kind, at, radius) => {
+        const em = live.current.emData ?? (await loadEmergencyData())
+        if (!live.current.emData) setEmData(em)
+        const state = engine(live.current.draft).state
+        setEmKind(kind)
+        setEmRadius(radius)
+        setIncidentAt(at)
+        return simulateEmergency(em, state.buildings, { at, kind, radius }, live.current.blocked, state.traffic, live.current.hour)
+      },
+    }
+  }, [data, engine, source])
+
+  const assistantUi = useCallback(() => {
+    const s = live.current.selection
+    const sel =
+      s?.kind === 'building' ? `выбрано здание «${s.building.nm ?? CLASS_LABEL[s.building.cls]}», ${s.building.floors} эт.`
+      : s?.kind === 'area' ? `выделен участок, зданий: ${s.ids.length}`
+      : s?.kind === 'city' ? `выбран объект «${s.feature.name}»`
+      : s?.kind === 'road' ? 'выбрана улица'
+      : 'на карте ничего не выбрано'
+    return `${sel}; время на карте ${hourLabel(live.current.hour)}`
+  }, [])
 
   const changeTheme = (t: Theme) => {
     setTheme(t)
@@ -254,13 +317,14 @@ export default function App() {
         </div>
       </header>
 
-      <div className="absolute left-3 top-40 flex w-72 flex-col gap-2">
-        <div className="panel grid grid-cols-3 gap-1 p-1.5" role="tablist" aria-label="Левая панель">
+      <div className={`absolute left-3 top-40 flex flex-col gap-2 ${leftTab === 'ai' ? 'w-96' : 'w-72'}`}>
+        <div className="panel grid grid-cols-4 gap-1 p-1.5" role="tablist" aria-label="Левая панель">
           {(
             [
               ['map', 'Слои'],
               ['whatif', scenarioActive ? 'Что если ●' : 'Что если'],
               ['emergency', incidentAt ? 'ЧС ●' : 'ЧС'],
+              ['ai', '✦ ИИ'],
             ] as const
           ).map(([t, label]) => (
             <button key={t} role="tab" aria-selected={leftTab === t} className={`chip ${leftTab === t ? 'chip--on' : ''}`} onClick={() => setLeftTab(t)}>
@@ -268,8 +332,10 @@ export default function App() {
             </button>
           ))}
         </div>
-        <div className="panel max-h-[calc(100vh-18rem)] overflow-y-auto p-4">
-          {leftTab === 'map' ? (
+        <div className="panel max-h-[calc(100vh-19.5rem)] overflow-y-auto p-4">
+          {leftTab === 'ai' && assistantCtx ? (
+            <AssistantPanel ctx={assistantCtx} uiContext={assistantUi} />
+          ) : leftTab === 'map' ? (
             <LayerPanel
               theme={theme}
               daylight={daylight}
@@ -285,7 +351,31 @@ export default function App() {
               }}
               onGroups={setGroups}
             />
-          ) : leftTab === 'emergency' ? (
+          ) : null}
+          {leftTab === 'map' && (
+            <section className="mt-4">
+              <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--ink-2)]">Достопримечательности в 3D</h3>
+              <div className="flex flex-col gap-1">
+                {LANDMARKS.map((l) => (
+                  <button
+                    key={l.id}
+                    className="chip text-left"
+                    title={l.address}
+                    onClick={() => {
+                      const b = byId.get(l.id)
+                      if (b) setSelection({ kind: 'building', building: b, source: 'twin' })
+                      setSource('twin')
+                      setFocus({ center: l.center, zoom: 17.2, pitch: 62, bearing: l.angle > 0 ? -30 : 30, key: Date.now() })
+                    }}
+                  >
+                    {l.name}
+                    <span className="block text-[10px] text-[var(--ink-2)]">{l.address}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+          {leftTab === 'map' || leftTab === 'ai' ? null : leftTab === 'emergency' ? (
             <EmergencyPanel
               loading={!emData}
               tool={emTool}
@@ -323,7 +413,24 @@ export default function App() {
       </div>
 
       <div ref={sideRef} className="absolute right-3 top-40 flex max-h-[calc(100vh-15rem)] w-80 flex-col gap-2 overflow-y-auto">
-        <Inspector selection={liveSelection} byId={byId} kpi={twin.kpi} traffic={twin.traffic} energy={twin.energy} hour={hour} onClose={() => setSelection(null)} />
+        <Inspector
+          selection={liveSelection}
+          byId={byId}
+          kpi={twin.kpi}
+          traffic={twin.traffic}
+          energy={twin.energy}
+          hour={hour}
+          onClose={() => setSelection(null)}
+          recon={recon}
+          footprint={footprint}
+          onReconstruct={(r) => setRecon((all) => ({ ...all, [r.id]: r }))}
+          onRemoveReconstruction={(id) =>
+            setRecon((all) => {
+              const { [id]: _, ...rest } = all
+              return rest
+            })
+          }
+        />
         <InfraPanel
           buildings={twin.buildings}
           tab={infraTab}
@@ -349,6 +456,8 @@ export default function App() {
     </div>
   )
 }
+
+type LeftTab = 'map' | 'whatif' | 'emergency' | 'ai'
 
 const CAMERA: [CameraKind, string, string][] = [
   ['top', 'Сверху', 'Вид сверху, север вверху'],

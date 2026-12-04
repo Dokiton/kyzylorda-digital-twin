@@ -12,7 +12,7 @@ export const PRESETS: { id: PresetId; label: string; scenario: Scenario }[] = [
   { id: 'green', label: 'Умный полив и зелень', scenario: { ...BASELINE, greening: 1, smartIrrigation: true } },
 ]
 
-const BRIDGES: [string, string, number][] = [
+export const BRIDGES: [string, string, number][] = [
   ['bridge-central', 'Центральный', 4],
   ['bridge-m32', 'М-32', 2],
 ]
@@ -157,7 +157,7 @@ function Slider(p: { label: string; value: number; min: number; max: number; ste
   )
 }
 
-interface Metric {
+export interface Metric {
   label: string
   value: (t: TwinState) => number
   digits?: number
@@ -168,7 +168,7 @@ interface Metric {
 
 const bridge = (id: string) => (t: TwinState) => (t.traffic.bridges.find((b) => b.id === id)?.load ?? 0) * 100
 
-const METRICS: Metric[] = [
+export const METRICS: Metric[] = [
   { label: 'Жителей', value: (t) => t.kpi.residents, unit: '' },
   { label: 'Центральный мост', value: bridge('bridge-central'), unit: '%', lowerIsBetter: true, absolute: 'п.п.' },
   { label: 'Мост М-32', value: bridge('bridge-m32'), unit: '%', lowerIsBetter: true, absolute: 'п.п.' },

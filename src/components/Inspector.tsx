@@ -8,6 +8,9 @@ import { heightSource, statusCounts } from '../lib/verification'
 import { VERIFICATION } from '../map/palette'
 import type { Building, CityKpi, CityProps, Selection } from '../types'
 import { StatusBadge } from './StatusBadge'
+import { ReconstructPanel } from './ReconstructPanel'
+import type { Reconstruction } from '../ai/reconstruct'
+import { LANDMARK_BY_ID, type Landmark } from '../data/landmarks'
 
 const BANK = { R: 'Правый берег', L: 'Левый берег' }
 
@@ -19,14 +22,30 @@ interface Props {
   energy: EnergyModel
   hour: number
   onClose: () => void
+  recon: Record<number, Reconstruction>
+  footprint: (b: Building) => Promise<[number, number][] | undefined>
+  onReconstruct: (r: Reconstruction) => void
+  onRemoveReconstruction: (id: number) => void
 }
 
-export function Inspector({ selection, onClose, ...ctx }: Props) {
+export function Inspector({ selection, onClose, recon, footprint, onReconstruct, onRemoveReconstruction, ...ctx }: Props) {
   if (!selection) return null
   return (
     <aside className="panel shrink-0 p-4">
       {selection.kind === 'building' ? (
-        <BuildingCard b={selection.building} fromTiles={selection.source === 'tiles'} onClose={onClose} />
+        <>
+          <BuildingCard b={selection.building} fromTiles={selection.source === 'tiles'} onClose={onClose} />
+          {selection.source === 'twin' && selection.building.id > 0 && !selection.building.lm && (
+            <ReconstructPanel
+              building={selection.building}
+              byId={ctx.byId}
+              record={recon[selection.building.id]}
+              footprint={footprint}
+              onSave={onReconstruct}
+              onRemove={onRemoveReconstruction}
+            />
+          )}
+        </>
       ) : selection.kind === 'area' ? (
         <AreaCard ids={selection.ids} {...ctx} onClose={onClose} />
       ) : selection.kind === 'road' ? (
@@ -38,7 +57,7 @@ export function Inspector({ selection, onClose, ...ctx }: Props) {
   )
 }
 
-type Ctx = Omit<Props, 'selection' | 'onClose'> & { onClose: () => void }
+type Ctx = Omit<Props, 'selection' | 'onClose' | 'recon' | 'footprint' | 'onReconstruct' | 'onRemoveReconstruction'> & { onClose: () => void }
 
 function AreaCard({ ids, byId, onClose }: Ctx & { ids: number[] }) {
   const list = ids.map((id) => byId.get(id)).filter((b): b is Building => Boolean(b))
@@ -122,6 +141,7 @@ function BuildingCard({ b, fromTiles, onClose }: { b: Building; fromTiles: boole
   return (
     <>
       <Header kicker={b.z ? BANK[b.z] : 'Здание'} title={b.nm ?? CLASS_LABEL[b.cls]} onClose={onClose} />
+      {LANDMARK_BY_ID.has(b.id) && <LandmarkInfo l={LANDMARK_BY_ID.get(b.id)!} />}
       <Rows
         rows={[
           ['Тип объекта', CLASS_LABEL[b.cls]],
@@ -235,5 +255,33 @@ function CityCard({ p, kpi, energy, hour, onClose }: Ctx & { p: CityProps }) {
       <Header kicker="Объект" title={p.name} onClose={onClose} />
       <Rows rows={p.kv ? [['Напряжение', `${p.kv} кВ`]] : []} />
     </>
+  )
+}
+
+/** Address, history and sources of a landmark modelled from public photos. */
+function LandmarkInfo({ l }: { l: Landmark }) {
+  const link = (x: { title: string; url: string }) => (
+    <li key={x.url}>
+      <a href={x.url} target="_blank" rel="noreferrer" className="text-[var(--accent)] underline">
+        {x.title}
+      </a>
+    </li>
+  )
+  return (
+    <div className="mb-3 text-xs text-[var(--ink-1)]">
+      <div className="mb-1 font-semibold">{l.kind}</div>
+      <div className="text-[var(--ink-2)]">
+        📍 {l.address} · {l.built}
+      </div>
+      <p className="mt-1.5 text-[var(--ink-2)]">{l.description}</p>
+      <details className="mt-1.5">
+        <summary className="cursor-pointer text-[var(--ink-2)]">Фото и источники 3D-модели</summary>
+        <ul className="mt-1 list-disc space-y-0.5 pl-4">
+          {l.photos.map(link)}
+          {l.sources.map(link)}
+        </ul>
+        <p className="mt-1 text-[var(--ink-2)]">{l.caveat}</p>
+      </details>
+    </div>
   )
 }

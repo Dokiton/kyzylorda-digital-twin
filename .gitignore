@@ -3,3 +3,6 @@ dist
 scripts/.cache
 public/maplibre-gl-worker.mjs
 *.tsbuildinfo
+.env
+.env.*
+!.env.example

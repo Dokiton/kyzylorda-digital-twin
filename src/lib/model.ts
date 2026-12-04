@@ -93,6 +93,7 @@ const clamp = (v: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v))
  */
 export function geometryStatus(b: RawBuilding): GeometryStatus {
   if (b.id < 0) return 'virtual'
+  if (b.rc) return b.rc
   if (b.h || b.lv) return 'confirmed'
   if (b.b !== 'yes' || b.am || b.nm) return 'assumed'
   return 'insufficient'

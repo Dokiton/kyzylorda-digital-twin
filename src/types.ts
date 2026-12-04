@@ -17,6 +17,12 @@ export interface RawBuilding {
   wd: number // distance to river/canal, m
   dn: number // built-up density of the 100 m cell, 0..1
   c: [number, number] // footprint centroid; the footprint itself streams separately as map tiles
+  // AI reconstruction from photos (src/ai/reconstruct.ts), applied on top of OSM:
+  rc?: 'reconstructed' | 'assumed' // its status (failed attempts are not applied)
+  rp?: number // photos that showed the building
+  fc?: string // facade colour, hex
+  rf?: string // roof shape
+  lm?: 1 // landmark with a 3D model rebuilt from public photos (src/data/landmarks.ts)
 }
 
 /** How much of a building's 3D shape is backed by data (Data & Verification). */

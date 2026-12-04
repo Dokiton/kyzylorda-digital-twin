@@ -13,6 +13,8 @@ import { emergencyLayers, type EmergencyView } from './emergencyLayers'
 import { landmarkParts, type Closure, type Part, type Rgba } from './landmarks'
 import { boxMesh, cylinderMesh, facadeMesh, type Facade, type MeshData } from './meshes'
 import { facadeTexture } from './textures'
+import { roofLayers, type Roof } from './roofs'
+import { monumentLayers } from './monuments'
 
 /** Interleaving prop understood by MapboxOverlay (not exported by @deck.gl/mapbox typings). */
 type Interleaved = { beforeId?: string }
@@ -59,6 +61,8 @@ interface Params {
   area?: Position[] // outline of a selected area
   emergency?: EmergencyView
   closure?: Closure
+  roofs?: Roof[] // pitched roofs of buildings rebuilt from photos
+  selectedBuilding?: number
 }
 
 export function buildDeckLayers(p: Params): Layer[] {
@@ -96,6 +100,9 @@ export function buildDeckLayers(p: Params): Layer[] {
   if (p.groups.energy) layers.push(substationsLayer(p.energy, p.hour, p.theme, p.selectedId))
   if (p.groups.traffic) layers.push(tripsLayer(p.trips, p.theme))
   if (p.emergency) layers.push(...emergencyLayers(p.emergency, p.theme))
+
+  if (p.source === 'twin' && p.roofs) layers.push(...roofLayers(p.roofs))
+  if (p.source === 'twin') layers.push(...monumentLayers(p.selectedBuilding, night))
 
   const facadeLight = night ? 'night' : 'day'
   for (const { group, mesh } of p.source === 'twin' ? meshesFor(p.lod3) : []) {

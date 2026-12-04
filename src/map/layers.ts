@@ -47,6 +47,8 @@ export function buildingColor(mode: ColorMode, theme: Theme, read: Read = fromSt
       'social', MATERIALS.sandstone,
       MATERIALS.graphite,
     ]
+    // Facade colour read from photos by AI reconstruction wins over the generic material.
+    base = ['case', ['!=', str(read, 'fc'), ''], ['to-color', str(read, 'fc'), MATERIALS.graphite], base] as ExpressionSpecification
   } else if (mode === 'type') {
     const c = typeColors(theme)
     base = ['match', str(read, 'group'), 'house', c.house, 'apartments', c.apartments, 'social', c.social, c.other]
@@ -168,7 +170,7 @@ export function setDaylight(map: MlMap, daylight: Daylight) {
 export const buildingTarget = (id: number) =>
   id < 0 ? { source: SRC.district, id } : { source: SRC.buildings, sourceLayer: SOURCE_LAYER, id }
 
-const STATE_KEYS = ['height', 'cls', 'group', 'kw', 'solarKwp', 'waterStress', 'heatTemp', 'geo'] as const
+const STATE_KEYS = ['height', 'cls', 'group', 'kw', 'solarKwp', 'waterStress', 'heatTemp', 'geo', 'fc'] as const
 
 /**
  * Hands building metrics to the map as feature-state. Only buildings whose metrics object changed
@@ -178,7 +180,7 @@ export function setBuildingMetrics(map: MlMap, buildings: Building[], shown: Map
   for (const b of buildings) {
     if (shown.get(b.id) === b) continue
     const state: Record<string, unknown> = {}
-    for (const k of STATE_KEYS) state[k] = b[k]
+    for (const k of STATE_KEYS) state[k] = b[k] ?? ''
     map.setFeatureState(buildingTarget(b.id), state)
     shown.set(b.id, b)
   }

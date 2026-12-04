@@ -60,6 +60,14 @@ export class BlockStore {
     return blocks
   }
 
+  /** Exact footprint of one building, from the block around its centroid (and the neighbouring ones). */
+  async footprint(id: number, c: [number, number]): Promise<[number, number][] | undefined> {
+    const d = 300
+    const blocks = await this.inView([c[0] - d / MX, c[1] - d / MY, c[0] + d / MX, c[1] + d / MY])
+    for (const b of blocks) for (const f of b.footprints) if (f.id === id) return f.ring
+    return undefined
+  }
+
   private get(key: string, sizeM: number): Promise<Block> {
     let block = this.cache.get(key)
     if (block) this.cache.delete(key)
