@@ -33,12 +33,12 @@ export interface Landmark {
   caveat: string
 }
 
-const box = (x: number, y: number, z: number, sx: number, sy: number, sz: number, color: string): LandmarkPart => ({ shape: 'box', at: [x, y, z], size: [sx, sy, sz], color })
-const cyl = (x: number, y: number, z: number, d: number, h: number, color: string, seg = 16): LandmarkPart => ({ shape: `cyl${seg}`, at: [x, y, z], size: [d, d, h], color })
-const frustum = (x: number, y: number, z: number, d0: number, d1: number, h: number, color: string): LandmarkPart => ({ shape: `fr:${(d1 / d0).toFixed(2)}`, at: [x, y, z], size: [d0, d0, h], color })
-const cone = (x: number, y: number, z: number, d: number, h: number, color: string): LandmarkPart => ({ shape: 'cone', at: [x, y, z], size: [d, d, h], color })
-const dome = (x: number, y: number, z: number, d: number, h: number, color: string): LandmarkPart => ({ shape: 'dome', at: [x, y, z], size: [d, d, h], color })
-const pyramid = (x: number, y: number, z: number, sx: number, sy: number, h: number, color: string): LandmarkPart => ({ shape: 'pyr', at: [x, y, z], size: [sx, sy, h], color })
+export const box = (x: number, y: number, z: number, sx: number, sy: number, sz: number, color: string): LandmarkPart => ({ shape: 'box', at: [x, y, z], size: [sx, sy, sz], color })
+export const cyl = (x: number, y: number, z: number, d: number, h: number, color: string, seg = 16): LandmarkPart => ({ shape: `cyl${seg}`, at: [x, y, z], size: [d, d, h], color })
+export const frustum = (x: number, y: number, z: number, d0: number, d1: number, h: number, color: string): LandmarkPart => ({ shape: `fr:${(d1 / d0).toFixed(2)}`, at: [x, y, z], size: [d0, d0, h], color })
+export const cone = (x: number, y: number, z: number, d: number, h: number, color: string): LandmarkPart => ({ shape: 'cone', at: [x, y, z], size: [d, d, h], color })
+export const dome = (x: number, y: number, z: number, d: number, h: number, color: string): LandmarkPart => ({ shape: 'dome', at: [x, y, z], size: [d, d, h], color })
+export const pyramid = (x: number, y: number, z: number, sx: number, sy: number, h: number, color: string): LandmarkPart => ({ shape: 'pyr', at: [x, y, z], size: [sx, sy, h], color })
 
 /** A minaret: shaft, balconies, lantern, spire and finial. */
 function minaret(x: number, y: number, o: { d: number; h: number; shaft: string; trim: string; cap: string; balconies: number[]; seg?: number }): LandmarkPart[] {

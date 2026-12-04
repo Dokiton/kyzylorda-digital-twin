@@ -60,6 +60,8 @@ export function parseOffline(text: string, hasSelection: boolean): Call[] {
     calls.push({ name: 'simulate_incident', input: { kind, place: place(t, hasSelection) } })
   }
 
+  if (/(покажи|найди|где|все|көрсет|барлық)/.test(t) && /(школ|мектеп|гимназ|лице)/.test(t) && !calls.length) calls.push({ name: 'find_buildings', input: { schools_only: true } })
+
   const floors = numberIn(t, /(выше|более|больше|свыше|от|жоғары|астам)/)
   if (/(здани|дом|ғимарат|үй)/.test(t) && /(этаж|қабат)/.test(t) && !calls.length) {
     const lowerThan = /(ниже|меньше|до|төмен)/.test(t)

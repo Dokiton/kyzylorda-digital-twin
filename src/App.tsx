@@ -25,6 +25,8 @@ import type { Building, BuildingSource, ColorMode, Selection } from './types'
 import { loadReconstructions, saveReconstructions, withReconstructions, type Reconstruction } from './ai/reconstruct'
 import { roofsFor } from './map/deck/roofs'
 import { LANDMARKS, withLandmarks } from './data/landmarks'
+import { schoolsOf, withSchools } from './data/schools'
+import { schoolDetails } from './map/deck/schools'
 
 const RECALC_DELAY_MS = 250
 const CENTRAL_BRIDGE: [number, number] = [65.4947, 44.8247]
@@ -86,7 +88,7 @@ export default function App() {
   }, [draft])
 
   // Buildings rebuilt from photos replace their OSM shape in every model of the twin.
-  const withLm = useMemo(() => loaded && withLandmarks(loaded), [loaded])
+  const withLm = useMemo(() => loaded && withSchools(withLandmarks(loaded)), [loaded])
   const data = useMemo(() => withLm && withReconstructions(withLm, recon), [withLm, recon])
   useEffect(() => saveReconstructions(recon), [recon])
   const engine = useMemo(() => data && createEngine(data), [data])
@@ -172,6 +174,24 @@ export default function App() {
   const housing = useMemo(() => twin?.district.filter((f) => isDistrictHousing(f.properties.id)) ?? [], [twin])
   const site = useMemo(() => (housing.length ? districtOutline(housing) : undefined), [housing])
   const roofs = useMemo(() => roofsFor(recon, byId), [recon, byId])
+  // Schools: exact footprints come from the LOD 3 blocks, fetched once for all schools.
+  const [schoolRings, setSchoolRings] = useState<Map<number, [number, number][]>>(new Map())
+  useEffect(() => {
+    if (!withLm) return
+    let live = true
+    const list = schoolsOf(withLm.buildings)
+    Promise.all(list.map((b) => blockStore.footprint(b.id, b.c).then((r) => [b.id, r] as const, () => [b.id, undefined] as const))).then((rs) => {
+      if (live) setSchoolRings(new Map(rs.filter((r): r is readonly [number, [number, number][]] => Boolean(r[1])).map(([id, r]) => [id, r])))
+    })
+    return () => {
+      live = false
+    }
+  }, [withLm, blockStore])
+  const schools = useMemo(
+    () => (twin ? schoolDetails(schoolsOf(twin.stock), schoolRings, twin.traffic.nodes) : undefined),
+    // Recomputed when footprints arrive or school heights change, not on every scenario step.
+    [schoolRings, data],
+  )
   const footprint = useCallback((b: Building) => blockStore.footprint(b.id, b.c), [blockStore])
   const activeSource = online ? source : 'twin'
   const selectedId = liveSelection?.kind === 'city' ? liveSelection.feature.id : undefined
@@ -183,9 +203,9 @@ export default function App() {
       data && twin &&
       buildDeckLayers({
         ...twin, lod3, city: data.city, trips, hour, theme, daylight, groups, source: activeSource,
-        selectedId, selectedEdge, site, area, closure: scenario.closure, emergency: showEmergency ? emergency : undefined, roofs, selectedBuilding,
+        selectedId, selectedEdge, site, area, closure: scenario.closure, emergency: showEmergency ? emergency : undefined, roofs, selectedBuilding, schools,
       }),
-    [data, twin, lod3, trips, hour, theme, daylight, groups, activeSource, selectedId, selectedEdge, site, area, scenario.closure, emergency, showEmergency, roofs, selectedBuilding],
+    [data, twin, lod3, trips, hour, theme, daylight, groups, activeSource, selectedId, selectedEdge, site, area, scenario.closure, emergency, showEmergency, roofs, selectedBuilding, schools],
   )
 
   const assistantCtx = useMemo<TwinContext | undefined>(() => {

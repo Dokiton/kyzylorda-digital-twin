@@ -15,6 +15,7 @@ import { boxMesh, cylinderMesh, facadeMesh, type Facade, type MeshData } from '.
 import { facadeTexture } from './textures'
 import { roofLayers, type Roof } from './roofs'
 import { monumentLayers } from './monuments'
+import { schoolLayers, type SchoolDetails } from './schools'
 
 /** Interleaving prop understood by MapboxOverlay (not exported by @deck.gl/mapbox typings). */
 type Interleaved = { beforeId?: string }
@@ -63,6 +64,7 @@ interface Params {
   closure?: Closure
   roofs?: Roof[] // pitched roofs of buildings rebuilt from photos
   selectedBuilding?: number
+  schools?: SchoolDetails
 }
 
 export function buildDeckLayers(p: Params): Layer[] {
@@ -103,6 +105,7 @@ export function buildDeckLayers(p: Params): Layer[] {
 
   if (p.source === 'twin' && p.roofs) layers.push(...roofLayers(p.roofs))
   if (p.source === 'twin') layers.push(...monumentLayers(p.selectedBuilding, night))
+  if (p.source === 'twin' && p.schools) layers.push(...schoolLayers(p.schools, p.selectedBuilding, night))
 
   const facadeLight = night ? 'night' : 'day'
   for (const { group, mesh } of p.source === 'twin' ? meshesFor(p.lod3) : []) {

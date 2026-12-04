@@ -187,6 +187,7 @@ export const TOOLS: Anthropic.Beta.BetaTool[] = [
         name_contains: { type: 'string' },
         geometry_status: { type: 'string', enum: STATUSES },
         within_selection: { type: 'boolean', description: 'Only inside the area the user selected on the map' },
+        schools_only: { type: 'boolean', description: 'Only schools (gymnasiums, lyceums, boarding schools)' },
         highlight: { type: 'boolean', description: 'Highlight the result on the map (default true)' },
       },
       additionalProperties: false,
@@ -365,7 +366,8 @@ export function createExecutor(ctx: TwinContext) {
           (!i.bank || b.z === i.bank) &&
           (!name || (b.nm ?? '').toLowerCase().includes(name)) &&
           (!i.geometry_status || b.geo === i.geometry_status) &&
-          (!inArea || inArea.has(b.id)),
+          (!inArea || inArea.has(b.id)) &&
+          (!i.schools_only || b.sch === 1),
       )
       if (found.length && i.highlight !== false) highlight(ctx, found)
       const byClass: Record<string, number> = {}

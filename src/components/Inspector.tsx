@@ -142,6 +142,11 @@ function BuildingCard({ b, fromTiles, onClose }: { b: Building; fromTiles: boole
     <>
       <Header kicker={b.z ? BANK[b.z] : 'Здание'} title={b.nm ?? CLASS_LABEL[b.cls]} onClose={onClose} />
       {LANDMARK_BY_ID.has(b.id) && <LandmarkInfo l={LANDMARK_BY_ID.get(b.id)!} />}
+      {b.sch === 1 && (
+        <p className="mb-3 text-xs text-[var(--ink-2)]">
+          🏫 Детализация по типовому проекту школы: цоколь, межэтажные пояса, цветной парапет, входная группа с козырьком к ближайшей магистрали, флагшток, выходы на кровлю. Реальный фасад не сверен с фото — его можно уточнить AI-реконструкцией ниже.
+        </p>
+      )}
       <Rows
         rows={[
           ['Тип объекта', CLASS_LABEL[b.cls]],

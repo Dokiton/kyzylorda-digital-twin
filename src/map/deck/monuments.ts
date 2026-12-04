@@ -1,7 +1,7 @@
 // 3D parts of Kyzylorda's landmarks (src/data/landmarks.ts): domes, drums, minarets, towers and the
 // Syr Ana stela, drawn above the extruded OSM footprint. Parts sharing a shape share one mesh layer.
 import { SimpleMeshLayer, type SimpleMeshLayerProps } from '@deck.gl/mesh-layers'
-import { LANDMARKS, type Landmark } from '../../data/landmarks'
+import { LANDMARKS, type Landmark, type LandmarkPart } from '../../data/landmarks'
 import { LAYER } from '../layers'
 import { boxMesh, type MeshData } from './meshes'
 import { meshOf, type V3 } from './roofs'
@@ -59,33 +59,47 @@ function meshFor(shape: string): MeshData {
   return m
 }
 
-const hex = (s: string): Rgba => {
+export const hex = (s: string): Rgba => {
   const v = parseInt(s.slice(1), 16)
   return [(v >> 16) & 255, (v >> 8) & 255, v & 255, 255]
 }
 
-const instances = new Map<string, Instance[]>()
-// Built once: the landmarks are static.
-for (const l of LANDMARKS) addLandmark(l)
-
-function addLandmark(l: Landmark) {
-  const t = (l.angle * Math.PI) / 180
-  const [c, s] = [Math.cos(t), Math.sin(t)]
-  for (const p of l.parts) {
-    const [x, y, z] = p.at
-    const [sx, sy, sz] = p.size
-    const zc = p.shape === 'box' ? z + sz / 2 : z // the box mesh is centred, the others stand on z = 0
-    const matrix = [c * sx, s * sx, 0, 0, -s * sy, c * sy, 0, 0, 0, 0, sz, 0, x * c - y * s, x * s + y * c, zc, 1]
-    const list = instances.get(p.shape) ?? []
-    list.push({ id: l.id, position: l.center, matrix, color: hex(p.color) })
-    instances.set(p.shape, list)
-  }
+/** A group of parts placed in one local frame: x along `angle`, y to its left, z up. */
+export interface PartGroup {
+  id: number // building (OSM way) the parts belong to
+  center: [number, number]
+  angle: number // degrees counter-clockwise from east
+  parts: LandmarkPart[]
 }
 
-export function monumentLayers(selectedId?: number, night = false) {
+export type Instances = Map<string, Instance[]>
+
+/** Instanced transforms of every part, grouped by mesh shape. */
+export function instancesOf(groups: PartGroup[]): Instances {
+  const out: Instances = new Map()
+  for (const g of groups) {
+    const t = (g.angle * Math.PI) / 180
+    const [c, s] = [Math.cos(t), Math.sin(t)]
+    for (const p of g.parts) {
+      const [x, y, z] = p.at
+      const [sx, sy, sz] = p.size
+      const zc = p.shape === 'box' ? z + sz / 2 : z // the box mesh is centred, the others stand on z = 0
+      const matrix = [c * sx, s * sx, 0, 0, -s * sy, c * sy, 0, 0, 0, 0, sz, 0, x * c - y * s, x * s + y * c, zc, 1]
+      const list = out.get(p.shape) ?? []
+      list.push({ id: g.id, position: g.center, matrix, color: hex(p.color) })
+      out.set(p.shape, list)
+    }
+  }
+  return out
+}
+
+// Built once: the landmarks are static.
+const LANDMARK_PARTS = instancesOf(LANDMARKS.map((l: Landmark) => ({ id: l.id, center: l.center, angle: l.angle, parts: l.parts })))
+
+export function partLayers(prefix: string, instances: Instances, selectedId?: number, night = false) {
   return [...instances.entries()].map(([shape, data]) => {
     const props: SimpleMeshLayerProps<Instance> & Interleaved = {
-      id: `monument-${shape}`,
+      id: `${prefix}-${shape}`,
       data,
       mesh: meshFor(shape),
       getPosition: (d) => d.position,
@@ -99,3 +113,5 @@ export function monumentLayers(selectedId?: number, night = false) {
     return new SimpleMeshLayer(props)
   })
 }
+
+export const monumentLayers = (selectedId?: number, night = false) => partLayers('monument', LANDMARK_PARTS, selectedId, night)
