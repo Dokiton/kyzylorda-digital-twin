@@ -4,6 +4,9 @@
 // estimates read from public photos: the twin marks them "reconstructed", never "confirmed".
 import type { CityData } from './loadCity'
 import { enrich } from '../lib/model'
+import { distanceToLine } from '../lib/geo'
+import type { DistrictFeature } from '../types'
+import type { SiteContext } from '../sim/district'
 
 /** Part of a landmark in its local frame: x along the footprint's long axis, y across it, z up (metres from the footprint centre). */
 export interface LandmarkPart {
@@ -14,7 +17,9 @@ export interface LandmarkPart {
 }
 
 export interface Landmark {
-  id: number // OSM way of the footprint
+  id: number // OSM way of the footprint; negative for a building OSM does not have yet
+  /** Not in OSM: the twin creates the footprint (rectangle length × width around center). */
+  created?: { status: 'reconstructed' | 'assumed'; footprintNote: string }
   name: string
   kind: string
   address: string
@@ -220,6 +225,48 @@ export const LANDMARKS: Landmark[] = [
     ],
     caveat: 'Общая высота 39 м — из источника; фигура упрощена до юбки, корпуса и саукеле.',
   },
+  {
+    id: -900001,
+    created: {
+      status: 'assumed',
+      footprintNote: 'Здания ещё нет в OpenStreetMap: контур 125 × 85 м поставлен по спутниковому снимку участка (бывшее футбольное поле с беговой дорожкой у ул. Тараз) и точке 2GIS.',
+    },
+    name: 'Qyzylorda Arena',
+    kind: 'Многофункциональный спортивный комплекс (строится)',
+    address: 'ул. Тараз / ул. Султана Бейбарыса, юг города (точный адрес не опубликован)',
+    built: 'строится, сдача запланирована на декабрь 2026',
+    description:
+      'Спорткомплекс на 2252 зрителя из 9 блоков: олимпийский бассейн, залы для футзала, баскетбола и волейбола, конференц-зал на 150 мест. На визуализации — симметричный фасад с высоким остеклённым порталом в бронзовой раме и двумя крыльями, облицованными белыми изогнутыми вертикальными ламелями; перед входом площадь с навесами-«деревьями».',
+    center: [65.521705, 44.785879],
+    angle: 98,
+    length: 125,
+    width: 85,
+    wall: 16,
+    floors: 3,
+    facade: '#eef1f4',
+    parts: [
+      // Raised roof over the main hall and the pool.
+      box(-8, 0, 16, 72, 62, 4.5, '#e3e7eb'),
+      box(-8, 0, 20.5, 72.6, 62.6, 0.4, '#c9cfd6'),
+      // White curved fins on the front wings and the long sides.
+      ...[-40, -37.5, -35, -32.5, -30, -27.5, -25, -22.5, -20, -17.5, 17.5, 20, 22.5, 25, 27.5, 30, 32.5, 35, 37.5, 40].map((y) => box(62.9, y, 0, 0.9, 0.5, 16.6, '#f7f9fb')),
+      ...Array.from({ length: 30 }, (_, i) => -58 + i * 4).flatMap((x) => [box(x, 42.9, 0, 0.5, 0.9, 16.6, '#f7f9fb'), box(x, -42.9, 0, 0.5, 0.9, 16.6, '#f7f9fb')]),
+      // Central glazed portal in a bronze frame.
+      box(60.5, 0, 0, 9, 30, 23.5, '#b8925e'),
+      box(65.2, 0, 0.4, 0.5, 25, 20.5, '#e2c48e'),
+      box(65.6, 0, 16.2, 0.2, 13, 1.3, '#fbfbfb'),
+      // Plaza with umbrella canopies.
+      box(80, 0, 0, 30, 84, 0.08, '#cdd1d6'),
+      ...[[76, 30], [76, -30], [86, 18], [86, -18]].flatMap(([x, y]) => [cyl(x, y, 0, 0.7, 4.6, '#7f868e', 8), box(x, y, 4.6, 4, 10, 0.3, '#d9dde2')]),
+    ],
+    photos: [{ title: 'Визуализация Qyzylorda Arena (gov.kz)', url: 'https://www.gov.kz/uploads/2025/10/23/e48e8a80e697f5242af16a63bfc28b64_1280x720.jpg' }],
+    sources: [
+      { title: 'gov.kz: ход строительства «Кызылорда арена»', url: 'https://www.gov.kz/memleket/entities/kyzylorda/press/news/details/1092146?lang=ru' },
+      { title: 'QazMonitor: сдача в декабре 2026', url: 'https://en.qazmonitor.com/news/3043/kyzylorda-arena-sports-complex-to-be-completed-in-december-2026' },
+      { title: '2GIS: Qyzylorda arena', url: 'https://2gis.kz/kyzylorda/firm/70000001103645632' },
+    ],
+    caveat: 'Размеры и высоты (стены 16 м, портал 23,5 м) — оценка по визуализации и размеру участка; ориентация главного фасада на север, к проспекту, — допущение.',
+  },
 ]
 
 export const LANDMARK_BY_ID = new Map(LANDMARKS.map((l) => [l.id, l]))
@@ -233,4 +280,26 @@ export function withLandmarks(data: CityData): CityData {
       return l ? enrich({ ...b, nm: b.nm ?? l.name, lv: l.floors, h: l.wall, fc: l.facade, rc: 'reconstructed', rp: l.photos.length, lm: 1 }) : b
     }),
   }
+}
+
+/** Footprints of landmarks that OSM does not have yet; they join the city through the scenario engine. */
+export function createdLandmarks(ctx: SiteContext): DistrictFeature[] {
+  return LANDMARKS.filter((l) => l.created).map((l) => {
+    const t = (l.angle * Math.PI) / 180
+    const [c, s] = [Math.cos(t), Math.sin(t)]
+    const kx = 111320 * Math.cos((l.center[1] * Math.PI) / 180)
+    const corner = (a: number, b: number): [number, number] => [l.center[0] + (a * c - b * s) / kx, l.center[1] + (a * s + b * c) / 110540]
+    const [L, W] = [l.length / 2, l.width / 2]
+    const ring = [corner(-L, -W), corner(L, -W), corner(L, W), corner(-L, W), corner(-L, -W)]
+    return {
+      type: 'Feature',
+      id: l.id,
+      geometry: { type: 'Polygon', coordinates: [ring] },
+      properties: {
+        id: l.id, b: 'yes', am: 'sports_centre', nm: l.name, lv: l.floors, h: l.wall, a: l.length * l.width,
+        z: ctx.bankOf(l.center), wd: Math.round(distanceToLine(l.center, ctx.river)), dn: 0.2, c: l.center,
+        rc: l.created!.status, rp: l.photos.length, fc: l.facade, lm: 1,
+      },
+    }
+  })
 }

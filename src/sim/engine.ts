@@ -10,6 +10,7 @@ import { computeTraffic, networkTotals, type TrafficModel } from '../lib/traffic
 import { computeWater, type WaterModel } from '../lib/water'
 import { PEAK_HOUR } from '../lib/profiles'
 import type { Building, CityFC, CityKpi, CityProps, DistrictFeature } from '../types'
+import { createdLandmarks } from '../data/landmarks'
 import { DISTRICT_SITE, districtBuildings, facilityBuildings, type PlannedFacility, type SiteContext } from './district'
 
 export interface Scenario {
@@ -92,7 +93,7 @@ export function createEngine(data: CityData) {
     district: {
       levers: ['newResidents', 'districtSite', 'facilities'],
       deps: [],
-      run: (s) => [...districtBuildings(s.newResidents, s.districtSite, site), ...facilityBuildings(s.facilities, site)],
+      run: (s) => [...districtBuildings(s.newResidents, s.districtSite, site), ...facilityBuildings(s.facilities, site), ...createdLandmarks(site)],
     },
     stock: {
       levers: [],

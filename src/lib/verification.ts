@@ -10,6 +10,7 @@ export function statusCounts(buildings: Building[]) {
 /** Where a building's height in the model comes from. */
 export function heightSource(b: Building): string {
   if (b.geo === 'virtual') return 'сценарий «Что если»: 9 этажей по проекту'
+  if (b.lm && b.id < 0) return `визуализация проекта и спутниковый снимок участка: ~${b.lv} эт., стены ${b.h} м`
   if (b.lm) return `реконструкция по фото из открытых источников: ${b.lv} эт., стены ${b.h} м + купола/башни`
   if (b.sch && b.rc === 'assumed' && !b.rp) return `типовой проект школы: ${b.lv} эт. (в OSM этажность не указана)`
   if (b.rc === 'reconstructed') return `AI-реконструкция по ${b.rp ?? 0} фото: ${b.lv} эт., ${b.h} м до карниза`

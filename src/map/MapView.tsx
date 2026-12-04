@@ -160,7 +160,7 @@ export function MapView(props: Props) {
 
   useEffect(() => {
     const map = mapRef.current
-    if (map?.getLayer(LAYER.twin)) map.setPaintProperty(LAYER.twin, 'fill-extrusion-color', buildingColor(props.mode, props.theme))
+    for (const id of [LAYER.twin, LAYER.district]) if (map?.getLayer(id)) map.setPaintProperty(id, 'fill-extrusion-color', buildingColor(props.mode, props.theme))
   }, [props.mode, props.theme])
 
   // Scenarios change building metrics (and add buildings): only the changed ones are written.

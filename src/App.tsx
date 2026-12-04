@@ -122,7 +122,8 @@ export default function App() {
       center: b.center,
       facades: b.footprints.map((f) => ({ ...f, height: height(f.id) })),
     }))
-    const district = twin?.district ?? []
+    // Scenario buildings get window facades; landmarks not in OSM have their own facade parts.
+    const district = (twin?.district ?? []).filter((f) => !f.properties.lm)
     if (district.length && view && view.zoom >= LOD3_ZOOM)
       groups.push({
         key: `district-${district.length}-${district[0].properties.c.join(',')}`,

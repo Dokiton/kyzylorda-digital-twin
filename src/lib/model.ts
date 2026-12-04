@@ -92,8 +92,8 @@ const clamp = (v: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v))
  * measured or mapped storeys, rebuilt from imagery, inferred from building type, or unknown.
  */
 export function geometryStatus(b: RawBuilding): GeometryStatus {
+  if (b.rc) return b.rc // reconstructed from photos, or a landmark not yet in OSM
   if (b.id < 0) return 'virtual'
-  if (b.rc) return b.rc
   if (b.h || b.lv) return 'confirmed'
   if (b.b !== 'yes' || b.am || b.nm) return 'assumed'
   return 'insufficient'

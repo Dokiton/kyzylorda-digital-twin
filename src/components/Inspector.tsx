@@ -170,6 +170,8 @@ function BuildingCard({ b, fromTiles, onClose }: { b: Building; fromTiles: boole
       <p className="mt-3 text-xs text-[var(--ink-2)]">
         {fromTiles
           ? 'Здание из тайлов OpenFreeMap: тип и метрики оценены только по высоте и площади.'
+          : b.lm && b.id < 0
+            ? LANDMARK_BY_ID.get(b.id)?.created?.footprintNote
           : b.id < 0
             ? 'Здание сценария «Новый ЖК»: 9 этажей, метрики — модельная оценка.'
             : `OSM way ${b.id}. Метрики — модельная оценка цифрового двойника.`}
