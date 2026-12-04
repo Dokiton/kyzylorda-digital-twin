@@ -330,7 +330,12 @@ export default function App() {
 
       <header className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-3 p-3">
         <div className="panel pointer-events-auto px-4 py-2.5">
-          <div className="text-xs uppercase tracking-wide text-[var(--ink-2)]">Digital Twin</div>
+          <div className="flex items-center justify-between gap-3">
+            <div className="text-xs uppercase tracking-wide text-[var(--ink-2)]">Digital Twin</div>
+            <a href="#/planner" className="chip chip--sm" title="Проектирование новых районов с помощью AI">
+              ✦ AI City Planner
+            </a>
+          </div>
           <h1 className="text-lg font-semibold text-[var(--ink-1)]">Кызылорда</h1>
           <div className="mt-1 flex items-center gap-2 text-xs text-[var(--ink-2)]">
             <span className={online ? 'text-[#0aac23]' : 'text-[#fbb315]'} aria-hidden>

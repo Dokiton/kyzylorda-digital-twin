@@ -6,3 +6,4 @@ public/maplibre-gl-worker.mjs
 .env
 .env.*
 !.env.example
+data/planner
