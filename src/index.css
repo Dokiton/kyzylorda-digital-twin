@@ -1,0 +1,103 @@
+@import 'tailwindcss';
+
+:root {
+  color-scheme: light;
+  --surface: rgba(255, 255, 255, 0.92);
+  --page: #f9f9f9;
+  --ink-1: #191919;
+  --ink-2: #666666;
+  --line: #e7e7e7;
+  --hover: rgba(11, 11, 11, 0.06);
+  --ring: rgba(11, 11, 11, 0.1);
+  --accent: #257de0;
+  --good-ink: #006c10;
+  --bad-ink: #dc3c3d;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --surface: rgba(25, 25, 25, 0.9);
+  --page: #0b0b0b;
+  --ink-1: #efefef;
+  --ink-2: #9c9c9c;
+  --line: #303030;
+  --hover: rgba(255, 255, 255, 0.08);
+  --ring: rgba(255, 255, 255, 0.1);
+  --accent: #338ced;
+  --good-ink: #53c556;
+  --bad-ink: #eb6263;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: var(--page);
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--ring);
+  border-radius: 10px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  backdrop-filter: blur(8px);
+}
+
+.chip {
+  border: 1px solid var(--ring);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 12px;
+  color: var(--ink-1);
+  cursor: pointer;
+}
+.chip--sm {
+  padding: 3px 5px;
+  font-size: 11px;
+}
+.chip:hover:not(:disabled) {
+  background: var(--hover);
+}
+.chip:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.chip--on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.chip--on:hover:not(:disabled) {
+  background: var(--accent);
+}
+
+.map-label {
+  pointer-events: none;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--ink-1);
+  background: var(--surface);
+  border: 1px solid var(--ring);
+}
+.map-label--zone {
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.map-label--bridge,
+.map-label--chp {
+  font-weight: 500;
+  font-size: 11px;
+}
+
+.area-box {
+  position: absolute;
+  pointer-events: none;
+  border: 2px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}

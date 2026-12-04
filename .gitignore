@@ -1,0 +1,5 @@
+node_modules
+dist
+scripts/.cache
+public/maplibre-gl-worker.mjs
+*.tsbuildinfo
