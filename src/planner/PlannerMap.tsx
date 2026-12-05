@@ -69,6 +69,8 @@ interface Props {
   theme: Theme
   view3d: boolean
   layers: Record<PlanLayer, boolean>
+  /** JRC Global Surface Water 1984–2021 under the plan: where water has ever stood. */
+  waterHistory?: boolean
   /** A new key flies the camera to the plan. */
   focus?: { center: LngLat; key: number }
   selectedId?: string
@@ -151,6 +153,7 @@ export function PlannerMap(props: Props) {
       map.addControl(overlay)
       map.on('style.load', () => {
         addContextBuildings(map!, props.theme)
+        addWaterHistory(map!, Boolean(latest.current.waterHistory))
         overlay.setProps({ layers: latestLayers.current })
         const f = latest.current.focus
         if (f) map!.jumpTo({ center: f.center, zoom: 16.2, pitch: latest.current.view3d ? 58 : 0, bearing: latest.current.view3d ? -25 : 0 })
@@ -181,6 +184,11 @@ export function PlannerMap(props: Props) {
     if (map.getLayer(CONTEXT_LAYER)) map.setLayoutProperty(CONTEXT_LAYER, 'visibility', props.view3d ? 'visible' : 'none')
   }, [props.view3d])
 
+  useEffect(() => {
+    const map = mapRef.current
+    if (map?.getLayer(WATER_LAYER)) map.setLayoutProperty(WATER_LAYER, 'visibility', props.waterHistory ? 'visible' : 'none')
+  }, [props.waterHistory])
+
   // maplibre-gl.css makes its container position: relative, so the full-screen box is a wrapper.
   return (
     <div className="absolute inset-0" aria-label="Карта проекта: 3D-модель микрорайона">
@@ -209,4 +217,18 @@ function addContextBuildings(map: MlMap, theme: Theme) {
       'fill-extrusion-opacity': 0.75,
     },
   })
+}
+
+const WATER_LAYER = 'planner-water-history'
+/** Satellite record of surface water 1984–2021 (darker blue = more often under water), incl. floods and rice paddies. */
+function addWaterHistory(map: MlMap, visible: boolean) {
+  if (map.getSource('jrc-gsw')) return
+  map.addSource('jrc-gsw', {
+    type: 'raster',
+    tiles: ['https://storage.googleapis.com/global-surface-water/tiles2021/occurrence/{z}/{x}/{y}.png'],
+    tileSize: 256,
+    maxzoom: 13,
+    attribution: 'Вода 1984–2021: EC JRC / Google, Global Surface Water',
+  })
+  map.addLayer({ id: WATER_LAYER, type: 'raster', source: 'jrc-gsw', layout: { visibility: visible ? 'visible' : 'none' }, paint: { 'raster-opacity': 0.75 } })
 }

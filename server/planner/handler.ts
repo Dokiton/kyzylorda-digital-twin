@@ -7,13 +7,15 @@ import { buildVariant, footprintM, needsOf } from '../../src/planner/plan.js'
 import { VARIANT_IDS, type Project, type ProjectSummary, type Stage, type StageId } from '../../src/planner/types.js'
 import type { AlemConfig } from '../alem.js'
 import { MODEL, aiClient, briefFromClaude, briefFromQwen, briefFromRules, research, reviewWithQwen } from './ai.js'
-import { pickSite, siteContext } from './geo.js'
+import { loadSnapshot, pickSite, siteContext } from './geo.js'
+import { plotFilter, siteSuitability } from './terrain.js'
 import type { ProjectStore } from './store.js'
 
 const STAGES: [StageId, string][] = [
   ['brief', 'Анализ запроса'],
   ['site', 'Выбор территории по данным OSM'],
   ['context', 'Существующая инфраструктура вокруг'],
+  ['terrain', 'Рельеф, затопления, грунт и ограничения'],
   ['needs', 'Расчёт потребностей района'],
   ['layout', 'Три варианта планировки и 3D-модели'],
   ['networks', 'Инженерные сети и транспорт'],
@@ -130,14 +132,33 @@ export function createPlannerHandler(opts: PlannerOptions) {
     p.title = brief.summary
 
     let site: { center: [number, number]; movedM: number }
+    let filtered = false
+    const sizeM = footprintM(brief.residents)
     await stage('site', async () => {
-      site = await pickSite(opts.root, brief.near, brief.bank, footprintM(brief.residents))
-      return `Свободный участок у дороги в ${site.movedM} м от точки «${brief.nearLabel}»`
+      // First choice: free land that never flooded, is not low-lying and lies outside the river zone.
+      const city = (await loadSnapshot(opts.root)).city
+      const accept = await plotFilter(opts.root, city, sizeM).catch(() => undefined)
+      if (accept) {
+        try {
+          site = await pickSite(opts.root, brief.near, brief.bank, sizeM, accept)
+          filtered = true
+          return `Свободный участок у дороги вне пойм и водоохранной зоны, в ${site.movedM} м от точки «${brief.nearLabel}»`
+        } catch {
+          // none nearby: fall back to any free plot and let the terrain check report the risks
+        }
+      }
+      site = await pickSite(opts.root, brief.near, brief.bank, sizeM)
+      return `Свободный участок у дороги в ${site.movedM} м от точки «${brief.nearLabel}»${accept ? ' (участков без рисков рядом нет — см. проверку территории)' : ''}`
     })
     await stage('context', async () => {
       p.site = await siteContext(opts.root, site.center, site.movedM)
       const c = p.site
       return `До дороги ${c.nearestRoad?.distanceM ?? '—'} м, подстанция в ${c.substation?.distanceM ?? '—'} м, школ в 2 км: ${c.schools.length}, остановок в 1,5 км: ${c.busStops.length}${c.gaps.length ? ` · ограничений данных: ${c.gaps.length}` : ''}`
+    })
+    await stage('terrain', async () => {
+      p.terrain = await siteSuitability(opts.root, (await loadSnapshot(opts.root)).city, p.site!, sizeM, filtered)
+      const t = p.terrain
+      return `${t.verdict === 'suitable' ? 'Пригоден' : t.verdict === 'caution' ? 'Пригоден с оговорками' : 'Есть ограничения'}${t.elevation ? ` · ${t.elevation.aboveRiver} м над рекой` : ''} · ${t.checks.find((c) => c.id === 'flood')?.value}`
     })
     await stage('needs', async () => {
       const n = needsOf(brief, p.site!)

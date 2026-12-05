@@ -156,6 +156,30 @@ export interface Research {
   dropped: number
 }
 
+/** One finding of the site-suitability check (relief, flood history, soil, land-use limits). */
+export interface TerrainCheck {
+  id: string
+  label: string
+  value: string
+  level: 'ok' | 'warn' | 'bad' | 'unknown'
+  trust: Trust
+  basis: string
+}
+
+/** Can the plot be built on: relief, past flooding, soil and land-use limits around it. */
+export interface Suitability {
+  verdict: 'suitable' | 'caution' | 'unsuitable'
+  summary: string
+  checks: TerrainCheck[]
+  soil?: { wrb: string; wrbOptions: [string, number][]; clayPct?: number; sandPct?: number; siltPct?: number; ph?: number; depth: string }
+  elevation?: { min: number; mean: number; max: number; river: number; aboveRiver: number; maxSlopePct: number }
+  /** Surveys and approvals needed before design, derived from the findings. */
+  surveys: string[]
+  sources: Source[]
+  /** Whether the plot search skipped flood-prone ground and protection zones. */
+  siteFiltered: boolean
+}
+
 /** Planner's written conclusion on the variants, by an LLM that only sees the computed numbers. */
 export interface Review {
   text: string
@@ -166,7 +190,7 @@ export interface Review {
   stale?: boolean
 }
 
-export type StageId = 'brief' | 'site' | 'context' | 'needs' | 'layout' | 'networks' | 'research' | 'estimate' | 'review'
+export type StageId = 'brief' | 'site' | 'context' | 'terrain' | 'needs' | 'layout' | 'networks' | 'research' | 'estimate' | 'review'
 export interface Stage {
   id: StageId
   label: string
@@ -185,6 +209,7 @@ export interface Project {
   stages: Stage[]
   brief?: Brief
   site?: SiteContext
+  terrain?: Suitability
   variants?: Partial<Record<VariantId, Variant>>
   research?: Research
   review?: Review

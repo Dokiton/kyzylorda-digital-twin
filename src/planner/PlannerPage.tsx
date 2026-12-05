@@ -5,7 +5,7 @@ import { tone, type Theme } from '../config'
 import { plannerApi, type PlannerStatus } from './api'
 import { VARIANTS } from './norms'
 import { LAYER_LABEL, PlannerMap, type PlanLayer } from './PlannerMap'
-import { ComparePanel, EngineeringPanel, EstimatePanel, FeatureCard, H, SourcesPanel, TransportPanel, kzt } from './panels'
+import { ComparePanel, EngineeringPanel, EstimatePanel, FeatureCard, H, SourcesPanel, TerrainPanel, TransportPanel, kzt } from './panels'
 import type { LngLat, PlanFeature, Project, ProjectSummary, VariantId } from './types'
 import { VARIANT_IDS } from './types'
 
@@ -16,9 +16,10 @@ const EXAMPLES = [
   'Сол жағалауда 500 пәтерлік тұрғын үй ауданы',
 ]
 
-type Tab = 'compare' | 'estimate' | 'engineering' | 'transport' | 'sources'
+type Tab = 'compare' | 'site' | 'estimate' | 'engineering' | 'transport' | 'sources'
 const TABS: [Tab, string][] = [
   ['compare', 'Варианты'],
+  ['site', 'Участок'],
   ['estimate', 'Смета'],
   ['engineering', 'Инженерия'],
   ['transport', 'Транспорт'],
@@ -41,6 +42,7 @@ export default function PlannerPage() {
   const [view3d, setView3d] = useState(true)
   const [layers, setLayers] = useState<Record<PlanLayer, boolean>>({ buildings: true, land: true, roads: true, transport: true, networks: false })
   const [tab, setTab] = useState<Tab>('compare')
+  const [waterHistory, setWaterHistory] = useState(false)
   const [picked, setPicked] = useState<PlanFeature | null>(null)
   const [focus, setFocus] = useState<{ center: LngLat; key: number }>()
   const [mobilePane, setMobilePane] = useState<'request' | 'result'>(() => (projectFromHash() ? 'result' : 'request'))
@@ -134,7 +136,7 @@ export default function PlannerPage() {
 
   return (
     <div className="relative h-full w-full overflow-hidden">
-      <PlannerMap features={features} variant={variant} theme={theme} view3d={view3d} layers={layers} focus={focus} selectedId={picked?.id} onPick={setPicked} />
+      <PlannerMap features={features} variant={variant} theme={theme} view3d={view3d} layers={layers} waterHistory={waterHistory} focus={focus} selectedId={picked?.id} onPick={setPicked} />
 
       {/* Top bar: navigation, variant switch, 2D/3D, layers */}
       <header className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start gap-2 p-3">
@@ -172,6 +174,14 @@ export default function PlannerPage() {
               {LAYER_LABEL[l]}
             </button>
           ))}
+          <button
+            aria-pressed={waterHistory}
+            className={`chip chip--sm ${waterHistory ? 'chip--on' : ''}`}
+            title="Где стояла вода в 1984–2021 гг. по спутникам (JRC Global Surface Water): разливы реки, рисовые чеки, каналы"
+            onClick={() => setWaterHistory(!waterHistory)}
+          >
+            История воды
+          </button>
           <span className="mx-1 h-4 w-px bg-[var(--line)]" />
           <button className="chip chip--sm" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title="Тема карты">
             {theme === 'dark' ? '☀' : '☾'}
@@ -291,7 +301,7 @@ export default function PlannerPage() {
         >
           {picked && <FeatureCard f={picked} onClose={() => setPicked(null)} />}
           <div className="panel flex min-h-0 flex-col">
-            <div className="grid grid-cols-5 gap-1 border-b border-[var(--line)] p-1.5" role="tablist">
+            <div className="grid grid-cols-6 gap-1 border-b border-[var(--line)] p-1.5" role="tablist">
               {TABS.map(([t, l]) => (
                 <button key={t} role="tab" aria-selected={tab === t} className={`chip chip--sm ${tab === t ? 'chip--on' : ''}`} onClick={() => setTab(t)} disabled={!current && t !== 'compare'}>
                   {l}
@@ -305,6 +315,7 @@ export default function PlannerPage() {
                 <p className="text-sm text-[var(--bad-ink)]">{project.error}</p>
               ) : current ? (
                 tab === 'compare' ? <ComparePanel project={project} variant={variant} onVariant={setVariant} />
+                : tab === 'site' ? <TerrainPanel project={project} waterHistory={waterHistory} onWaterHistory={setWaterHistory} />
                 : tab === 'estimate' ? <EstimatePanel project={project} variant={current} busy={saving || Boolean(working)} onRates={setRates} />
                 : tab === 'engineering' ? <EngineeringPanel project={project} variant={current} />
                 : tab === 'transport' ? <TransportPanel project={project} variant={current} />

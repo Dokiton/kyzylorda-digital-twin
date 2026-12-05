@@ -101,7 +101,7 @@ export function findFreeSite(
   occupied: [number, number][],
   roadNodes: [number, number][],
   ctx: SiteContext,
-  opts: { clearM: number; bank?: Bank },
+  opts: { clearM: number; bank?: Bank; accept?: (p: [number, number]) => boolean },
 ): [number, number] | undefined {
   const CELL = 100
   const key = (p: Position) => `${Math.floor((p[0] * MX) / CELL)}:${Math.floor((p[1] * MY) / CELL)}`
@@ -124,7 +124,7 @@ export function findFreeSite(
       for (const [dx, dy] of [[i, -ring], [i, ring], [-ring, i], [ring, i]]) {
         const p = offsetM(near, dx * 100, dy * 100)
         if (opts.bank && ctx.bankOf(p) !== opts.bank) continue
-        if (clear(p) && nearRoad(p) && distanceToLine(p, ctx.river) > 250) return p
+        if (clear(p) && nearRoad(p) && distanceToLine(p, ctx.river) > 250 && (!opts.accept || opts.accept(p))) return p
       }
   return undefined
 }

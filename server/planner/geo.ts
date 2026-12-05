@@ -44,11 +44,11 @@ function siteHelpers(city: CityFC) {
 }
 
 /** Nearest empty plot of the needed size, next to a road, on the requested bank. */
-export async function pickSite(root: string, near: LngLat, bank: 'L' | 'R' | 'any', sizeM: number) {
+export async function pickSite(root: string, near: LngLat, bank: 'L' | 'R' | 'any', sizeM: number, accept?: (p: LngLat) => boolean) {
   const s = await loadSnapshot(root)
   const ctx = siteHelpers(s.city)
   const roadNodes = s.roads.features.flatMap((f) => (f.geometry as LineString).coordinates as LngLat[])
-  const site = findFreeSite(near, s.buildings.map((b) => b.c), roadNodes, ctx, { clearM: sizeM / 2 + 40, bank: bank === 'any' ? undefined : bank })
+  const site = findFreeSite(near, s.buildings.map((b) => b.c), roadNodes, ctx, { clearM: sizeM / 2 + 40, bank: bank === 'any' ? undefined : bank, accept })
   if (!site) throw new Error('В радиусе 4 км от указанного места нет свободного участка нужного размера у дороги (по данным OSM).')
   return { center: site, movedM: Math.round(distanceM(near, site)) }
 }

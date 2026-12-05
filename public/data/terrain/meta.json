@@ -1,0 +1,33 @@
+{
+ "bbox": {
+  "w": 65.38,
+  "s": 44.74,
+  "e": 65.62,
+  "n": 44.92
+ },
+ "step": 0.0008333333333333334,
+ "width": 288,
+ "height": 216,
+ "rowOrder": "north-to-south",
+ "dem": {
+  "file": "dem.bin",
+  "type": "int16",
+  "unit": "decimetre",
+  "nodata": -32768,
+  "source": "Copernicus DEM GLO-30 (ESA, Airbus), © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA",
+  "url": "https://registry.opendata.aws/copernicus-dem/"
+ },
+ "water": {
+  "file": "water.bin",
+  "type": "uint8",
+  "unit": "% of months with water, 1984–2021 (max per cell)",
+  "source": "EC JRC / Google, Global Surface Water v1.4 (Pekel et al. 2016, Nature)",
+  "url": "https://global-surface-water.appspot.com/"
+ },
+ "stats": {
+  "min": 120.8,
+  "max": 143.6,
+  "floodedCells": 10142
+ },
+ "builtAt": "2026-12-05"
+}

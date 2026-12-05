@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { fmt } from '../lib/format'
 import { VARIANTS } from './norms'
 import { KIND_COLOR, NET_LABEL } from './PlannerMap'
-import type { Company, EstimateLine, Metric, PlanFeature, Project, Trust, Variant, VariantId } from './types'
+import type { Company, EstimateLine, Metric, PlanFeature, Project, Suitability, TerrainCheck, Trust, Variant, VariantId } from './types'
 import { VARIANT_IDS } from './types'
 
 export const kzt = (v: number) =>
@@ -425,6 +425,99 @@ export function FeatureCard({ f, onClose }: { f: PlanFeature; onClose: () => voi
       </div>
       {p.connection && <div className="mt-1"><TrustBadge trust="assumption" /> <span className="text-[10px] text-[var(--ink-2)]">подключение к существующей сети</span></div>}
       {p.note && <p className="mt-1 text-[10px] text-[var(--ink-2)]">{p.note}</p>}
+    </div>
+  )
+}
+
+// --- Site suitability -------------------------------------------------------------------------
+
+const LEVEL: Record<TerrainCheck['level'], { icon: string; color: string; label: string }> = {
+  ok: { icon: '●', color: 'var(--good-ink)', label: 'нет ограничений' },
+  warn: { icon: '▲', color: '#d28e05', label: 'требует внимания' },
+  bad: { icon: '■', color: 'var(--bad-ink)', label: 'ограничение' },
+  unknown: { icon: '?', color: 'var(--ink-2)', label: 'нет данных' },
+}
+const VERDICT: Record<Suitability['verdict'], { title: string; color: string }> = {
+  suitable: { title: 'Участок пригоден', color: 'var(--good-ink)' },
+  caution: { title: 'Пригоден с оговорками', color: '#d28e05' },
+  unsuitable: { title: 'Есть ограничения', color: 'var(--bad-ink)' },
+}
+
+export function TerrainPanel({ project, waterHistory, onWaterHistory }: { project: Project; waterHistory: boolean; onWaterHistory: (v: boolean) => void }) {
+  const t = project.terrain
+  if (!t) return <p className="text-xs text-[var(--ink-2)]">Проверка территории появилась после создания этого проекта. Создайте проект заново, чтобы увидеть рельеф, затопления и грунт.</p>
+  const v = VERDICT[t.verdict]
+  return (
+    <div>
+      <div className="rounded-md border p-2" style={{ borderColor: v.color }}>
+        <div className="text-sm font-semibold" style={{ color: v.color }}>{v.title}</div>
+        <p className="mt-0.5 text-xs text-[var(--ink-1)]">{t.summary}</p>
+        {t.siteFiltered && <p className="mt-1 text-[10px] text-[var(--ink-2)]">Участок выбран так, чтобы обойти места, где стояла вода, низины у реки и водоохранную зону.</p>}
+      </div>
+      <label className="mt-2 flex items-center gap-2 text-xs text-[var(--ink-1)]">
+        <input type="checkbox" checked={waterHistory} onChange={(e) => onWaterHistory(e.target.checked)} />
+        Показать на карте, где стояла вода в 1984–2021 гг.
+      </label>
+
+      {t.elevation && Number.isFinite(t.elevation.aboveRiver) && (
+        <div className="mt-2 grid grid-cols-3 gap-1 text-center">
+          {[
+            [`${fmt(t.elevation.aboveRiver, 1)} м`, 'над рекой'],
+            [`${fmt(t.elevation.min, 1)}–${fmt(t.elevation.max, 1)} м`, 'отметки'],
+            [`${fmt(t.elevation.maxSlopePct, 1)} %`, 'уклон'],
+          ].map(([a, b]) => (
+            <div key={b} className="rounded-md bg-[var(--hover)] p-1.5">
+              <div className="text-sm font-semibold text-[var(--ink-1)]">{a}</div>
+              <div className="text-[10px] text-[var(--ink-2)]">{b}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <H>Проверки</H>
+      {t.checks.map((c) => (
+        <div key={c.id} className="border-b border-[var(--line)] py-1.5 text-xs last:border-0">
+          <div className="flex items-start justify-between gap-2">
+            <span className="flex items-start gap-1.5 text-[var(--ink-1)]">
+              <span style={{ color: LEVEL[c.level].color }} title={LEVEL[c.level].label} aria-label={LEVEL[c.level].label}>{LEVEL[c.level].icon}</span>
+              {c.label}
+            </span>
+            <TrustBadge trust={c.trust} />
+          </div>
+          <div className="ml-4 text-[var(--ink-1)]">{c.value}</div>
+          <div className="ml-4 text-[10px] text-[var(--ink-2)]">{c.basis}</div>
+        </div>
+      ))}
+
+      {t.soil && t.soil.clayPct !== undefined && (
+        <>
+          <H>Состав грунта, {t.soil.depth}</H>
+          <div className="flex h-3 overflow-hidden rounded" aria-label="Глина, пыль, песок">
+            {([['глина', t.soil.clayPct, '#a0522d'], ['пыль', t.soil.siltPct, '#c8a165'], ['песок', t.soil.sandPct, '#e8d29a']] as const).map(([n, v, c]) => (
+              <div key={n} style={{ width: `${v ?? 0}%`, background: c }} title={`${n} ${fmt(v ?? 0, 1)} %`} />
+            ))}
+          </div>
+          <div className="mt-0.5 flex gap-3 text-[10px] text-[var(--ink-2)]">
+            <span>глина {fmt(t.soil.clayPct, 0)} %</span><span>пыль {fmt(t.soil.siltPct ?? 0, 0)} %</span><span>песок {fmt(t.soil.sandPct ?? 0, 0)} %</span>
+          </div>
+        </>
+      )}
+
+      <H>Что заказать до проектирования</H>
+      <ul className="list-disc space-y-0.5 pl-4 text-xs text-[var(--ink-1)]">
+        {t.surveys.map((s, i) => <li key={i}>{s}</li>)}
+      </ul>
+
+      <H>Источники</H>
+      <ul className="space-y-0.5 text-[10px] text-[var(--ink-2)]">
+        {t.sources.map((s, i) => (
+          <li key={i}>
+            {s.url ? <a className="text-[var(--accent)] underline" href={s.url} target="_blank" rel="noreferrer noopener">{s.title}</a> : s.title}
+            {s.accessed && ` · ${s.accessed}`}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-[10px] text-[var(--ink-2)]">Открытые данные дают предварительную картину. Грунтовые воды, несущая способность и засолённость на глубине известны только по изысканиям.</p>
     </div>
   )
 }

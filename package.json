@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "fetch-osm": "node scripts/fetch-osm.mjs && node scripts/fetch-ml-buildings.mjs && node scripts/build-tiles.mjs",
     "build-tiles": "node scripts/build-tiles.mjs",
-    "fetch-ml": "node scripts/fetch-ml-buildings.mjs && node scripts/build-tiles.mjs"
+    "fetch-ml": "node scripts/fetch-ml-buildings.mjs && node scripts/build-tiles.mjs",
+    "build-terrain": "node scripts/build-terrain.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
@@ -34,6 +35,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "geotiff": "^3.0.5",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.1"

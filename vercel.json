@@ -6,7 +6,7 @@
   "functions": {
     "api/planner.ts": {
       "maxDuration": 300,
-      "includeFiles": "public/data/{buildings.json,city.geojson,roads.geojson,facilities.geojson}"
+      "includeFiles": "public/data/{buildings.json,city.geojson,roads.geojson,facilities.geojson,terrain/*}"
     },
     "api/alem.ts": { "maxDuration": 300 },
     "api/anthropic.ts": { "maxDuration": 300 }
